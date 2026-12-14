@@ -43,7 +43,7 @@ PLAY_SCHEMA = vol.Schema(
 
 # Words a wildcard may swallow at the end of a sentence.
 _TRAILING = re.compile(
-    r"\s+(?:(?:on|from|with|in|auf|von|mit|über)\s+)?amazon\s*music(?:\s+ab)?$"
+    r"\s+(?:(?:on|from|with|in|auf|von|mit|über)\s+)?amazon[\s-]*music(?:\s+ab)?$"
     r"|\s+ab$",
     re.IGNORECASE,
 )

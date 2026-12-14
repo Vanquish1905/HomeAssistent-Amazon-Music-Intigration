@@ -108,6 +108,8 @@ async def test_user_edited_sentences_kept(hass: HomeAssistant, tmp_config_dir) -
     [
         ("Bohemian Rhapsody on Amazon Music", "Bohemian Rhapsody"),
         ("Thunderstruck auf Amazon Music ab", "Thunderstruck"),
+        ("Thunderstruck on Amazon-Music", "Thunderstruck"),
+        ("Thunderstruck on AmazonMusic", "Thunderstruck"),
         ("Hello ab", "Hello"),
         ("Hello", "Hello"),
     ],
