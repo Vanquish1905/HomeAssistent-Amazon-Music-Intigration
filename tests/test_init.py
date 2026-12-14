@@ -30,6 +30,8 @@ ALEXA = {
 
 
 async def _add(hass: HomeAssistant, data: dict) -> MockConfigEntry:
+    if data.get("entity_id") and hass.states.get(data["entity_id"]) is None:
+        hass.states.async_set(data["entity_id"], "idle")
     entry = MockConfigEntry(domain=DOMAIN, title=data["name"], data=data)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -251,3 +253,20 @@ async def test_parallel_setup_installs_once(hass: HomeAssistant, tmp_config_dir)
         )
         await hass.async_block_till_done()
     assert not overlap
+
+
+@pytest.mark.parametrize("state", [None, "unavailable"])
+async def test_echo_missing_or_unavailable(hass: HomeAssistant, state) -> None:
+    """Don't claim "Playing ..." when the Echo can't play."""
+    assert await async_setup_component(hass, "conversation", {})
+    calls = async_mock_service(hass, "media_player", "play_media")
+    await _add(hass, ALEXA)
+    if state is None:
+        hass.states.async_remove(ALEXA["entity_id"])
+    else:
+        hass.states.async_set(ALEXA["entity_id"], state)
+
+    result = await _converse(hass, "play Hello", "en")
+    assert result.response.response_type.value == "error"
+    assert "couldn't play" in result.response.speech["plain"]["speech"]
+    assert not calls

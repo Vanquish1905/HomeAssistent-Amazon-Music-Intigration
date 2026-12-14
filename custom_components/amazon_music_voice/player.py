@@ -6,7 +6,13 @@ import re
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITY_ID, CONF_NAME
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    CONF_ENTITY_ID,
+    CONF_NAME,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -86,6 +92,17 @@ class Target:
         """Start playback of the search query."""
         query = clean_query(query)
         if self.backend == BACKEND_ALEXA:
+            # Calling play_media on a missing or unavailable entity silently
+            # does nothing, and Assist would wrongly say "Playing ...".
+            state = hass.states.get(self.entity_id or "")
+            if state is None:
+                raise HomeAssistantError(
+                    f"{self.entity_id} not found; is Alexa Media Player installed?"
+                )
+            if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                raise HomeAssistantError(
+                    f"{state.name} is unavailable; check the Alexa Media Player login"
+                )
             await hass.services.async_call(
                 "media_player",
                 "play_media",
