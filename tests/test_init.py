@@ -157,3 +157,14 @@ async def test_voice_routes_to_speaking_phone(hass: HomeAssistant) -> None:
 
     await _converse(hass, "play Hello", "en")
     assert len(echo) == 1
+
+
+async def test_voice_error_is_spoken(hass: HomeAssistant) -> None:
+    """A failure is explained to the user, not "unexpected error"."""
+    assert await async_setup_component(hass, "conversation", {})
+    await _add(hass, {**ANDROID, "notify_service": "mobile_app_gone", "device_id": None})
+
+    result = await _converse(hass, "play Hello", "en")
+    speech = result.response.speech["plain"]["speech"]
+    assert "unexpected" not in speech.lower()
+    assert "couldn't play" in speech

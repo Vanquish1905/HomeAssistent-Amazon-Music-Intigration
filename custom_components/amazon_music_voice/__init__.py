@@ -10,6 +10,7 @@ from pathlib import Path
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import intent
 from homeassistant.helpers.typing import ConfigType
@@ -49,6 +50,11 @@ _TRAILING = re.compile(
 _RESPONSES = {
     "en": "Playing {query} on {target}",
     "de": "Ich spiele {query} auf {target}",
+}
+
+_ERRORS = {
+    "en": "Sorry, I couldn't play that on Amazon Music: {error}",
+    "de": "Das konnte ich leider nicht auf Amazon Music abspielen: {error}",
 }
 
 
@@ -119,14 +125,24 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
 
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
         hass = intent_obj.hass
+        lang = (intent_obj.language or "en").split("-")[0]
         slots = self.async_validate_slots(intent_obj.slots)
-        query = clean_query(strip_spoken_suffix(slots[SLOT_QUERY]["value"]))
-
-        target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
-        await target.async_play(hass, query)
+        try:
+            query = clean_query(strip_spoken_suffix(slots[SLOT_QUERY]["value"]))
+            target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
+            await target.async_play(hass, query)
+        except HomeAssistantError as err:
+            # Return an error response with our own speech; Assist would
+            # otherwise only say "An unexpected error occurred".
+            _LOGGER.warning("Amazon Music Voice: %s", err)
+            response = intent_obj.create_response()
+            response.async_set_error(
+                intent.IntentResponseErrorCode.FAILED_TO_HANDLE,
+                _ERRORS.get(lang, _ERRORS["en"]).format(error=err),
+            )
+            return response
 
         response = intent_obj.create_response()
-        lang = (intent_obj.language or "en").split("-")[0]
         template = _RESPONSES.get(lang, _RESPONSES["en"])
         response.async_set_speech(template.format(query=query, target=target.name))
         return response
