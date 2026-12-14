@@ -75,3 +75,34 @@ async def test_alexa_flow(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kitchen Echo"
     assert result["data"]["backend"] == "alexa"
+
+
+async def test_options_rename_and_single_default(hass: HomeAssistant) -> None:
+    """Options rename the target and move the default to it."""
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    first = MockConfigEntry(
+        domain=DOMAIN, title="Echo",
+        data={"backend": "alexa", "entity_id": "media_player.echo", "name": "Echo", "default": True},
+    )
+    second = MockConfigEntry(
+        domain=DOMAIN, title="Pixel 8",
+        data={"backend": "android", "notify_service": "mobile_app_pixel_8",
+              "device_id": None, "name": "Pixel 8", "default": False},
+    )
+    for entry in (first, second):
+        entry.add_to_hass(hass)
+        await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(second.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"name": "My Phone", "default": True}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert second.title == "My Phone"
+    assert first.options["default"] is False
+
+    from custom_components.amazon_music_voice.player import pick_target
+    target = pick_target(hass)
+    assert target.name == "My Phone"

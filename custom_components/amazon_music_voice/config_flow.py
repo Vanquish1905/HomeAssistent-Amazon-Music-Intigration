@@ -12,7 +12,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import CONF_ENTITY_ID, CONF_NAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
@@ -26,6 +26,17 @@ from .const import (
     DOMAIN,
 )
 from .player import notify_service_for_device
+
+
+def clear_other_defaults(hass: HomeAssistant, keep_entry_id: str | None) -> None:
+    """Only one target can be the default: untick it everywhere else."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.entry_id == keep_entry_id:
+            continue
+        if {**entry.data, **entry.options}.get(CONF_DEFAULT):
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_DEFAULT: False}
+            )
 
 
 class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -48,6 +59,8 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
             device_id = None
             if reg_entry := er.async_get(self.hass).async_get(entity_id):
                 device_id = reg_entry.device_id
+            if user_input.get(CONF_DEFAULT):
+                clear_other_defaults(self.hass, None)
             return self.async_create_entry(
                 title=name,
                 data={
@@ -96,6 +109,8 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(f"{BACKEND_ANDROID}_{device_id}")
                 self._abort_if_unique_id_configured()
                 name = user_input.get(CONF_NAME) or device_name
+                if user_input.get(CONF_DEFAULT):
+                    clear_other_defaults(self.hass, None)
                 return self.async_create_entry(
                     title=name,
                     data={
@@ -134,6 +149,12 @@ class AmazonMusicVoiceOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
+            if user_input.get(CONF_DEFAULT):
+                clear_other_defaults(self.hass, self.config_entry.entry_id)
+            if user_input[CONF_NAME] != self.config_entry.title:
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry, title=user_input[CONF_NAME]
+                )
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
