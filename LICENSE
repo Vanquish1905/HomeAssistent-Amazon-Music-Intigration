@@ -1,0 +1,81 @@
+Amazon Music Voice Noncommercial Copyleft License, Version 1.0
+
+Copyright (c) 2026 Colin (GitHub: Vanquish1905). All rights reserved
+except as granted below.
+
+"Software" means the code, documentation and other files in this
+repository. "You" means any person or organization using the Software.
+"Derived Project" means any project, program, integration, add-on,
+configuration package, firmware, service or other work that includes,
+copies, modifies, links to, imports, bundles or is otherwise built on
+the Software or any part of it.
+
+1. Permission
+
+   Subject to the conditions below, you may use, copy, modify, merge,
+   publish and distribute the Software and Derived Projects, free of
+   charge, for any Noncommercial Purpose.
+
+2. Noncommercial use only
+
+   A "Noncommercial Purpose" is any purpose other than a Commercial
+   Purpose. A "Commercial Purpose" is use by or on behalf of a business,
+   company, or other for-profit organization, or any use intended for
+   or directed toward commercial advantage or monetary compensation.
+   This includes, for example: selling the Software or a Derived
+   Project; offering it as part of a paid product or service; using it
+   in a business's products, services, premises, customer installations
+   or internal operations; and installing or configuring it for others
+   for a fee.
+
+   Personal, private, household, educational, hobby, research and
+   non-profit charitable use are Noncommercial Purposes.
+
+   Any Commercial Purpose requires separate, prior written permission
+   from the copyright holder.
+
+3. Copyleft: Derived Projects must be open source
+
+   If you distribute, publish or make available to others (including
+   over a network) the Software or any Derived Project, you must:
+
+   a. make the complete source code of the Software and of the entire
+      Derived Project publicly available, free of charge, in a form
+      people can read and modify;
+   b. license the Software and the entire Derived Project under this
+      same License (same version or a later version published by the
+      copyright holder), and under no other terms that add restrictions;
+   c. keep this License, the copyright notice above, and a notice that
+      states clearly which parts you changed; and
+   d. not impose any further restrictions on the rights granted here.
+
+4. Attribution
+
+   Any distribution or publication of the Software or a Derived Project
+   must give appropriate credit to the original author and include a
+   link to the original repository:
+   https://github.com/Vanquish1905/HomeAssistent-Amazon-Music-Intigration
+
+5. Trademarks
+
+   This License grants no rights to use the names "Amazon", "Amazon
+   Music", "Alexa", "Echo" or "Home Assistant", which belong to their
+   respective owners. The Software is not affiliated with or endorsed by
+   them.
+
+6. Termination
+
+   If you break any condition of this License, your rights under it end
+   automatically. They are reinstated if you fix the violation within
+   30 days of becoming aware of it, unless the copyright holder has
+   told you in writing that they are ended permanently.
+
+7. No warranty and no liability
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+   EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+   CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+   TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -73,3 +73,13 @@ pytest
 ```
 
 See [PLAN.md](PLAN.md) for the design.
+
+## License
+
+[Amazon Music Voice Noncommercial Copyleft License 1.0](LICENSE). In short:
+
+* ✅ Free for personal, hobby, educational, research and non-profit use.
+* ❌ No business or commercial use without written permission.
+* 🔓 Any project that uses or builds on this code must be published as open source under the same license, with credit.
+
+This is not a standard OSI "open source" license (because it forbids commercial use).
