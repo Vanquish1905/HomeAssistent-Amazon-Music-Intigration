@@ -270,3 +270,21 @@ async def test_echo_missing_or_unavailable(hass: HomeAssistant, state) -> None:
     assert result.response.response_type.value == "error"
     assert "couldn't play" in result.response.speech["plain"]["speech"]
     assert not calls
+
+
+async def test_echo_entity_renamed(hass: HomeAssistant) -> None:
+    """Echo entity id renamed after setup -> still plays on it."""
+    from homeassistant.helpers import entity_registry as er
+
+    reg = er.async_get(hass)
+    reg_entry = reg.async_get_or_create("media_player", "alexa_media", "echo-1",
+                                        suggested_object_id="kitchen_echo")
+    calls = async_mock_service(hass, "media_player", "play_media")
+    await _add(hass, {**ALEXA, "entity_id": reg_entry.entity_id, "entity_uid": reg_entry.id})
+
+    reg.async_update_entity(reg_entry.entity_id, new_entity_id="media_player.kueche")
+    hass.states.async_remove(reg_entry.entity_id)
+    hass.states.async_set("media_player.kueche", "idle")
+
+    await hass.services.async_call(DOMAIN, "play", {"query": "Hello"}, blocking=True)
+    assert calls[-1].data["entity_id"] == "media_player.kueche"

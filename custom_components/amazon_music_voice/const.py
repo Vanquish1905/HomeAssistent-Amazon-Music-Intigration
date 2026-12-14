@@ -5,6 +5,7 @@ DOMAIN = "amazon_music_voice"
 CONF_BACKEND = "backend"
 CONF_DEFAULT = "default"
 CONF_DEVICE_ID = "device_id"
+CONF_ENTITY_UID = "entity_uid"
 CONF_NOTIFY_SERVICE = "notify_service"
 
 BACKEND_ALEXA = "alexa"

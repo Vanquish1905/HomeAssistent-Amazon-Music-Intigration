@@ -22,6 +22,7 @@ from .const import (
     CONF_BACKEND,
     CONF_DEFAULT,
     CONF_DEVICE_ID,
+    CONF_ENTITY_UID,
     CONF_NOTIFY_SERVICE,
     DOMAIN,
 )
@@ -57,8 +58,10 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
             state = self.hass.states.get(entity_id)
             name = user_input.get(CONF_NAME) or (state.name if state else entity_id)
             device_id = None
+            entity_uid = None
             if reg_entry := er.async_get(self.hass).async_get(entity_id):
                 device_id = reg_entry.device_id
+                entity_uid = reg_entry.id
             if user_input.get(CONF_DEFAULT):
                 clear_other_defaults(self.hass, None)
             return self.async_create_entry(
@@ -66,6 +69,7 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
                 data={
                     CONF_BACKEND: BACKEND_ALEXA,
                     CONF_ENTITY_ID: entity_id,
+                    CONF_ENTITY_UID: entity_uid,
                     CONF_NAME: name,
                     CONF_DEVICE_ID: device_id,
                     CONF_DEFAULT: user_input.get(CONF_DEFAULT, False),

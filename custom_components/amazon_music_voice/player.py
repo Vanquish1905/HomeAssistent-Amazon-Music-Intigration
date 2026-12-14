@@ -16,6 +16,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 
 from .const import (
@@ -28,6 +29,7 @@ from .const import (
     CONF_BACKEND,
     CONF_DEFAULT,
     CONF_DEVICE_ID,
+    CONF_ENTITY_UID,
     CONF_NOTIFY_SERVICE,
     DOMAIN,
 )
@@ -70,6 +72,7 @@ class Target:
     name: str
     backend: str
     entity_id: str | None = None
+    entity_uid: str | None = None
     notify_service: str | None = None
     device_id: str | None = None
     default: bool = False
@@ -83,6 +86,7 @@ class Target:
             name=data.get(CONF_NAME) or entry.title,
             backend=data[CONF_BACKEND],
             entity_id=data.get(CONF_ENTITY_ID),
+            entity_uid=data.get(CONF_ENTITY_UID),
             notify_service=data.get(CONF_NOTIFY_SERVICE),
             device_id=data.get(CONF_DEVICE_ID),
             default=bool(data.get(CONF_DEFAULT, False)),
@@ -94,10 +98,17 @@ class Target:
         if self.backend == BACKEND_ALEXA:
             # Calling play_media on a missing or unavailable entity silently
             # does nothing, and Assist would wrongly say "Playing ...".
-            state = hass.states.get(self.entity_id or "")
+            entity_id = self.entity_id or ""
+            # The entity id can be renamed by the user; the registry id cannot.
+            if self.entity_uid:
+                entity_id = (
+                    er.async_resolve_entity_id(er.async_get(hass), self.entity_uid)
+                    or entity_id
+                )
+            state = hass.states.get(entity_id)
             if state is None:
                 raise HomeAssistantError(
-                    f"{self.entity_id} not found; is Alexa Media Player installed?"
+                    f"{entity_id} not found; is Alexa Media Player installed?"
                 )
             if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 raise HomeAssistantError(
@@ -107,7 +118,7 @@ class Target:
                 "media_player",
                 "play_media",
                 {
-                    ATTR_ENTITY_ID: self.entity_id,
+                    ATTR_ENTITY_ID: entity_id,
                     "media_content_id": query,
                     "media_content_type": ALEXA_CONTENT_TYPE,
                 },
