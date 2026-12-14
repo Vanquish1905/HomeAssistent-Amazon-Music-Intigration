@@ -89,6 +89,21 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove our sentences when the last target is deleted.
+
+    Otherwise "play ..." would still be routed to this integration and fail.
+    """
+    remaining = [
+        e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id
+    ]
+    if remaining:
+        return
+    removed = await hass.async_add_executor_job(remove_sentences, hass.config.path())
+    if removed and hass.services.has_service("conversation", "reload"):
+        await hass.services.async_call("conversation", "reload", blocking=False)
+
+
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
@@ -114,6 +129,18 @@ def install_sentences(config_dir: str) -> bool:
         changed = True
         _LOGGER.info("Installed Assist sentences %s", dest)
     return changed
+
+
+def remove_sentences(config_dir: str) -> bool:
+    """Delete sentence files we installed (not ones the user took over)."""
+    removed = False
+    for lang in SENTENCE_LANGUAGES:
+        dest = Path(config_dir) / "custom_sentences" / lang / SENTENCE_FILE
+        if dest.exists() and dest.read_text(encoding="utf-8").startswith(MANAGED_MARKER):
+            dest.unlink()
+            removed = True
+            _LOGGER.info("Removed Assist sentences %s", dest)
+    return removed
 
 
 class AmazonMusicPlayIntent(intent.IntentHandler):

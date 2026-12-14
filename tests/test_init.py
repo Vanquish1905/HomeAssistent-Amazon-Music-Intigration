@@ -168,3 +168,20 @@ async def test_voice_error_is_spoken(hass: HomeAssistant) -> None:
     speech = result.response.speech["plain"]["speech"]
     assert "unexpected" not in speech.lower()
     assert "couldn't play" in speech
+
+
+async def test_sentences_removed_with_last_target(hass: HomeAssistant, tmp_config_dir) -> None:
+    """Deleting the integration gives "play ..." back to Home Assistant."""
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    async_mock_service(hass, "media_player", "play_media")
+    phone = await _add(hass, ANDROID)
+    echo = await _add(hass, ALEXA)
+    en = tmp_config_dir / "custom_sentences" / "en" / "amazon_music_voice.yaml"
+
+    await hass.config_entries.async_remove(phone.entry_id)
+    await hass.async_block_till_done()
+    assert en.exists()  # the Echo still uses them
+
+    await hass.config_entries.async_remove(echo.entry_id)
+    await hass.async_block_till_done()
+    assert not en.exists()
