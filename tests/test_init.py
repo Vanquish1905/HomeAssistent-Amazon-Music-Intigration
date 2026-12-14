@@ -205,3 +205,44 @@ async def test_android_phone_renamed(hass: HomeAssistant) -> None:
 
     await hass.services.async_call(DOMAIN, "play", {"query": "Hello"}, blocking=True)
     assert len(new_calls) == 1
+
+
+async def test_parallel_setup_installs_once(hass: HomeAssistant, tmp_config_dir) -> None:
+    """Targets set up at the same time (HA startup) must not race on the files."""
+    import asyncio
+    import threading
+    import time
+    from unittest.mock import patch
+
+    import custom_components.amazon_music_voice as amv
+
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    async_mock_service(hass, "media_player", "play_media")
+    active = 0
+    overlap = False
+    lock = threading.Lock()
+    real = amv.install_sentences
+
+    def slow_install(config_dir):
+        nonlocal active, overlap
+        with lock:
+            active += 1
+            overlap = overlap or active > 1
+        time.sleep(0.05)
+        try:
+            return real(config_dir)
+        finally:
+            with lock:
+                active -= 1
+
+    entries = []
+    for data in (ANDROID, ALEXA):
+        entry = MockConfigEntry(domain=DOMAIN, title=data["name"], data=data)
+        entry.add_to_hass(hass)
+        entries.append(entry)
+    with patch.object(amv, "install_sentences", slow_install):
+        await asyncio.gather(
+            *(hass.config_entries.async_setup(e.entry_id) for e in entries)
+        )
+        await hass.async_block_till_done()
+    assert not overlap

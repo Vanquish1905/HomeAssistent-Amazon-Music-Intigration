@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 import re
-import shutil
 from pathlib import Path
 
 import voluptuous as vol
@@ -78,10 +79,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a target and make sure the voice sentences are installed."""
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-    changed = await hass.async_add_executor_job(install_sentences, hass.config.path())
+    # All targets start in parallel at boot; let only one write the files.
+    async with _sentence_lock(hass):
+        changed = await hass.async_add_executor_job(install_sentences, hass.config.path())
     if changed and hass.services.has_service("conversation", "reload"):
         await hass.services.async_call("conversation", "reload", blocking=False)
     return True
+
+
+def _sentence_lock(hass: HomeAssistant) -> asyncio.Lock:
+    """Lock shared by everything that writes the sentence files."""
+    return hass.data.setdefault(f"{DOMAIN}_sentence_lock", asyncio.Lock())
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -99,7 +107,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     ]
     if remaining:
         return
-    removed = await hass.async_add_executor_job(remove_sentences, hass.config.path())
+    async with _sentence_lock(hass):
+        removed = await hass.async_add_executor_job(remove_sentences, hass.config.path())
     if removed and hass.services.has_service("conversation", "reload"):
         await hass.services.async_call("conversation", "reload", blocking=False)
 
@@ -125,7 +134,10 @@ def install_sentences(config_dir: str) -> bool:
             if not old.startswith(MANAGED_MARKER) or old == new:
                 continue
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, dest)
+        # Write to a temp file and swap it in, so Assist never reads half a file.
+        tmp = dest.with_suffix(".yaml.tmp")
+        tmp.write_text(new, encoding="utf-8")
+        os.replace(tmp, dest)
         changed = True
         _LOGGER.info("Installed Assist sentences %s", dest)
     return changed
