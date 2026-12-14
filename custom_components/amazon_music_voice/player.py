@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import (
@@ -50,9 +51,6 @@ def notify_service_for_device(hass: HomeAssistant, device_id: str) -> tuple[str,
     return None
 
 
-# The Companion app parses intent_extras as "key:value,key2:value2",
-# so these characters would split the search text.
-_EXTRAS_UNSAFE = re.compile(r"[,:]")
 _WHITESPACE = re.compile(r"\s+")
 
 
@@ -138,8 +136,10 @@ class Target:
                     f"Notify service notify.{service} not found; "
                     "is the Companion app connected?"
                 )
-            safe = _EXTRAS_UNSAFE.sub(" ", query)
-            safe = _WHITESPACE.sub(" ", safe).strip()
+            # The Companion app splits intent_extras on "," and ":" and turns
+            # digit-only values ("1999") into ints and "true"/"false" into
+            # booleans. URL-encode and force the String type, as documented.
+            extras = f"query:{quote(query, safe='')}:String.urlencoded"
             await hass.services.async_call(
                 "notify",
                 service,
@@ -148,7 +148,7 @@ class Target:
                     "data": {
                         "intent_action": ANDROID_INTENT_ACTION,
                         "intent_package_name": ANDROID_PACKAGE,
-                        "intent_extras": f"query:{safe}",
+                        "intent_extras": extras,
                     },
                 },
                 blocking=True,

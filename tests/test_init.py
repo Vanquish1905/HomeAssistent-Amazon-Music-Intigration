@@ -1,5 +1,7 @@
 """Tests for playback, the service and voice commands."""
 
+from urllib.parse import quote, unquote
+
 import pytest
 from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant
@@ -52,7 +54,7 @@ async def test_android_service(hass: HomeAssistant) -> None:
         "data": {
             "intent_action": "android.media.action.MEDIA_PLAY_FROM_SEARCH",
             "intent_package_name": "com.amazon.mp3",
-            "intent_extras": "query:Queen Bohemian Rhapsody",
+            "intent_extras": "query:Queen%2C%20Bohemian%3A%20Rhapsody:String.urlencoded",
         },
     }
 
@@ -147,7 +149,9 @@ async def test_voice_command(hass: HomeAssistant, text, language, expected) -> N
 
     result = await _converse(hass, text, language)
     assert result.response.response_type.value == "action_done", result.response.as_dict()
-    assert calls[-1].data["data"]["intent_extras"] == f"query:{expected}"
+    assert calls[-1].data["data"]["intent_extras"] == (
+        f"query:{quote(expected, safe='')}:String.urlencoded"
+    )
     assert expected in result.response.speech["plain"]["speech"]
 
 
@@ -288,3 +292,17 @@ async def test_echo_entity_renamed(hass: HomeAssistant) -> None:
 
     await hass.services.async_call(DOMAIN, "play", {"query": "Hello"}, blocking=True)
     assert calls[-1].data["entity_id"] == "media_player.kueche"
+
+
+@pytest.mark.parametrize("query", ["1999", "7", "true", "AC/DC, Highway: Hell; 100%+"])
+async def test_android_extras_always_text(hass: HomeAssistant, query) -> None:
+    """Numbers/booleans/delimiters reach Amazon Music as the exact text."""
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+    await hass.services.async_call(DOMAIN, "play", {"query": query}, blocking=True)
+
+    extras = calls[-1].data["data"]["intent_extras"]
+    name, value, kind = extras.split(":")
+    assert (name, kind) == ("query", "String.urlencoded")
+    assert not any(c in value for c in ",:; ")
+    assert unquote(value) == query
