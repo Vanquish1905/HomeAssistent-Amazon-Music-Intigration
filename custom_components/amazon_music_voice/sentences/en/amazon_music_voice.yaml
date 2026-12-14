@@ -7,7 +7,7 @@ intents:
           - "play {query} (on | from | with | in) amazon music"
           - "(put on | start) {query} (on | from | with | in) amazon music"
           - "play {query}"
-          - "play (the song | song | the album | album | the playlist | playlist | music by | songs by) {query}"
+          - "play (the song | song | the album | album | the playlist | playlist | music by | songs by | something by | something from) {query}"
 lists:
   query:
     wildcard: true
