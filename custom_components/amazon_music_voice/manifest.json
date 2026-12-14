@@ -1,0 +1,14 @@
+{
+  "domain": "amazon_music_voice",
+  "name": "Amazon Music Voice",
+  "after_dependencies": ["mobile_app", "alexa_media"],
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["conversation", "intent"],
+  "documentation": "https://github.com/Vanquish1905/HomeAssistent-Amazon-Music-Intigration",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/Vanquish1905/HomeAssistent-Amazon-Music-Intigration/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

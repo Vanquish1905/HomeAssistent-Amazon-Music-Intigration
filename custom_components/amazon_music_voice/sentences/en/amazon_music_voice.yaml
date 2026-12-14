@@ -1,0 +1,13 @@
+# Managed by Amazon Music Voice. Delete this line to keep your own edits.
+language: en
+intents:
+  AmazonMusicPlay:
+    data:
+      - sentences:
+          - "play {query} (on | from | with | in) amazon music"
+          - "(put on | start) {query} (on | from | with | in) amazon music"
+          - "play {query}"
+          - "play (the song | song | the album | album | the playlist | playlist | music by | songs by) {query}"
+lists:
+  query:
+    wildcard: true

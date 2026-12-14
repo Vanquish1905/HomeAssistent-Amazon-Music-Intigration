@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Amazon Music Voice",
+        "description": "Where should Amazon Music play when you say \"play <song>\"?",
+        "menu_options": {
+          "android": "Android phone (Amazon Music app + HA Companion app)",
+          "alexa": "Echo / Alexa device (needs Alexa Media Player from HACS)"
+        }
+      },
+      "android": {
+        "title": "Android phone",
+        "description": "Pick the phone running the Home Assistant Companion app and the Amazon Music app. Give the Companion app the \"Display over other apps\" permission so it can start Amazon Music.",
+        "data": {
+          "device_id": "Phone",
+          "name": "Name (optional)",
+          "default": "Use as default target"
+        }
+      },
+      "alexa": {
+        "title": "Echo / Alexa device",
+        "description": "Pick an Echo media player created by the Alexa Media Player integration.",
+        "data": {
+          "entity_id": "Echo media player",
+          "name": "Name (optional)",
+          "default": "Use as default target"
+        }
+      }
+    },
+    "error": {
+      "not_mobile_app": "This device is not a Home Assistant Companion app device.",
+      "no_notify_service": "The notify service for this phone was not found. Open the Companion app once and try again."
+    },
+    "abort": {
+      "already_configured": "This target is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "name": "Name",
+          "default": "Use as default target"
+        }
+      }
+    }
+  },
+  "services": {
+    "play": {
+      "name": "Play on Amazon Music",
+      "description": "Search Amazon Music and play the best match.",
+      "fields": {
+        "query": {
+          "name": "Search",
+          "description": "Song, artist, album or playlist."
+        },
+        "target": {
+          "name": "Target",
+          "description": "Name of a configured target. Leave empty for the default."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+play:
+  fields:
+    query:
+      required: true
+      example: "Bohemian Rhapsody"
+      selector:
+        text:
+    target:
+      required: false
+      example: "Pixel 8"
+      selector:
+        text:

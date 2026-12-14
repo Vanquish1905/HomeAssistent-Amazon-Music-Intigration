@@ -1,0 +1,159 @@
+"""Tests for playback, the service and voice commands."""
+
+import pytest
+from homeassistant.components import conversation
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+
+from custom_components.amazon_music_voice import strip_spoken_suffix
+from custom_components.amazon_music_voice.const import DOMAIN
+
+ANDROID = {
+    "backend": "android",
+    "device_id": "phone-device-id",
+    "notify_service": "mobile_app_pixel_8",
+    "name": "Pixel 8",
+    "default": False,
+}
+ALEXA = {
+    "backend": "alexa",
+    "entity_id": "media_player.kitchen_echo",
+    "device_id": "echo-device-id",
+    "name": "Kitchen Echo",
+    "default": True,
+}
+
+
+async def _add(hass: HomeAssistant, data: dict) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, title=data["name"], data=data)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_android_service(hass: HomeAssistant) -> None:
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+
+    await hass.services.async_call(
+        DOMAIN, "play", {"query": "Queen, Bohemian: Rhapsody"}, blocking=True
+    )
+    assert len(calls) == 1
+    assert calls[0].data == {
+        "message": "command_activity",
+        "data": {
+            "intent_action": "android.media.action.MEDIA_PLAY_FROM_SEARCH",
+            "intent_package_name": "com.amazon.mp3",
+            "intent_extras": "query:Queen Bohemian Rhapsody",
+        },
+    }
+
+
+async def test_alexa_service_and_default(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    alexa_calls = async_mock_service(hass, "media_player", "play_media")
+    await _add(hass, ANDROID)
+    await _add(hass, ALEXA)
+
+    # No target given -> default target (the Echo).
+    await hass.services.async_call(DOMAIN, "play", {"query": "Thunderstruck"}, blocking=True)
+    assert alexa_calls[-1].data == {
+        "entity_id": "media_player.kitchen_echo",
+        "media_content_id": "Thunderstruck",
+        "media_content_type": "AMAZON_MUSIC",
+    }
+
+
+async def test_explicit_target(hass: HomeAssistant) -> None:
+    phone = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    async_mock_service(hass, "media_player", "play_media")
+    await _add(hass, ANDROID)
+    await _add(hass, ALEXA)
+
+    await hass.services.async_call(
+        DOMAIN, "play", {"query": "Adele", "target": "pixel 8"}, blocking=True
+    )
+    assert len(phone) == 1
+
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            DOMAIN, "play", {"query": "Adele", "target": "nope"}, blocking=True
+        )
+
+
+async def test_sentences_installed(hass: HomeAssistant, tmp_config_dir) -> None:
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+    for lang in ("en", "de"):
+        assert (tmp_config_dir / "custom_sentences" / lang / "amazon_music_voice.yaml").exists()
+
+
+async def test_user_edited_sentences_kept(hass: HomeAssistant, tmp_config_dir) -> None:
+    custom = tmp_config_dir / "custom_sentences" / "en" / "amazon_music_voice.yaml"
+    custom.parent.mkdir(parents=True)
+    custom.write_text("language: en\nintents: {}\n")
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+    assert custom.read_text() == "language: en\nintents: {}\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Bohemian Rhapsody on Amazon Music", "Bohemian Rhapsody"),
+        ("Thunderstruck auf Amazon Music ab", "Thunderstruck"),
+        ("Hello ab", "Hello"),
+        ("Hello", "Hello"),
+    ],
+)
+def test_strip_suffix(text: str, expected: str) -> None:
+    assert strip_spoken_suffix(text) == expected
+
+
+async def _converse(hass: HomeAssistant, text: str, language: str, device_id=None):
+    return await conversation.async_converse(
+        hass, text, None, Context(), language, device_id=device_id
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "expected"),
+    [
+        ("play Bohemian Rhapsody", "en", "Bohemian Rhapsody"),
+        ("Play Thunderstruck on Amazon Music", "en", "Thunderstruck"),
+        ("play songs by Taylor Swift", "en", "Taylor Swift"),
+        ("spiel Atemlos von Helene Fischer", "de", "Atemlos von Helene Fischer"),
+        ("Spiele Thunderstruck auf Amazon Music ab", "de", "Thunderstruck"),
+    ],
+)
+async def test_voice_command(hass: HomeAssistant, text, language, expected) -> None:
+    """Full Assist pipeline: spoken text -> custom sentence -> intent -> phone."""
+    assert await async_setup_component(hass, "conversation", {})
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+
+    result = await _converse(hass, text, language)
+    assert result.response.response_type.value == "action_done", result.response.as_dict()
+    assert calls[-1].data["data"]["intent_extras"] == f"query:{expected}"
+    assert expected in result.response.speech["plain"]["speech"]
+
+
+async def test_voice_routes_to_speaking_phone(hass: HomeAssistant) -> None:
+    """Speaking into the phone plays on that phone even if an Echo is default."""
+    assert await async_setup_component(hass, "conversation", {})
+    phone = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    echo = async_mock_service(hass, "media_player", "play_media")
+    await _add(hass, ANDROID)
+    await _add(hass, ALEXA)
+
+    await _converse(hass, "play Hello", "en", device_id="phone-device-id")
+    assert len(phone) == 1 and not echo
+
+    await _converse(hass, "play Hello", "en")
+    assert len(echo) == 1

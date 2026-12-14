@@ -1,0 +1,156 @@
+"""Send an Amazon Music search to a target (Echo or Android phone)."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITY_ID, CONF_NAME
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+
+from .const import (
+    ALEXA_CONTENT_TYPE,
+    ANDROID_COMMAND,
+    ANDROID_INTENT_ACTION,
+    ANDROID_PACKAGE,
+    BACKEND_ALEXA,
+    BACKEND_ANDROID,
+    CONF_BACKEND,
+    CONF_DEFAULT,
+    CONF_DEVICE_ID,
+    CONF_NOTIFY_SERVICE,
+    DOMAIN,
+)
+
+# The Companion app parses intent_extras as "key:value,key2:value2",
+# so these characters would split the search text.
+_EXTRAS_UNSAFE = re.compile(r"[,:]")
+_WHITESPACE = re.compile(r"\s+")
+
+
+def clean_query(query: str) -> str:
+    """Normalise spoken text into a search query."""
+    query = _WHITESPACE.sub(" ", query or "").strip(" .!?")
+    if not query:
+        raise HomeAssistantError("Nothing to search for")
+    return query
+
+
+@dataclass(slots=True)
+class Target:
+    """A place where Amazon Music can be played."""
+
+    entry_id: str
+    name: str
+    backend: str
+    entity_id: str | None = None
+    notify_service: str | None = None
+    device_id: str | None = None
+    default: bool = False
+
+    @classmethod
+    def from_entry(cls, entry: ConfigEntry) -> Target:
+        """Build a target from a config entry."""
+        data = {**entry.data, **entry.options}
+        return cls(
+            entry_id=entry.entry_id,
+            name=data.get(CONF_NAME) or entry.title,
+            backend=data[CONF_BACKEND],
+            entity_id=data.get(CONF_ENTITY_ID),
+            notify_service=data.get(CONF_NOTIFY_SERVICE),
+            device_id=data.get(CONF_DEVICE_ID),
+            default=bool(data.get(CONF_DEFAULT, False)),
+        )
+
+    async def async_play(self, hass: HomeAssistant, query: str) -> None:
+        """Start playback of the search query."""
+        query = clean_query(query)
+        if self.backend == BACKEND_ALEXA:
+            await hass.services.async_call(
+                "media_player",
+                "play_media",
+                {
+                    ATTR_ENTITY_ID: self.entity_id,
+                    "media_content_id": query,
+                    "media_content_type": ALEXA_CONTENT_TYPE,
+                },
+                blocking=True,
+            )
+            return
+
+        if self.backend == BACKEND_ANDROID:
+            if not hass.services.has_service("notify", self.notify_service or ""):
+                raise HomeAssistantError(
+                    f"Notify service notify.{self.notify_service} not found; "
+                    "is the Companion app connected?"
+                )
+            safe = _EXTRAS_UNSAFE.sub(" ", query)
+            safe = _WHITESPACE.sub(" ", safe).strip()
+            await hass.services.async_call(
+                "notify",
+                self.notify_service,
+                {
+                    "message": ANDROID_COMMAND,
+                    "data": {
+                        "intent_action": ANDROID_INTENT_ACTION,
+                        "intent_package_name": ANDROID_PACKAGE,
+                        "intent_extras": f"query:{safe}",
+                    },
+                },
+                blocking=True,
+            )
+            return
+
+        raise HomeAssistantError(f"Unknown backend {self.backend}")
+
+
+def all_targets(hass: HomeAssistant) -> list[Target]:
+    """Return all configured targets that are loaded."""
+    return [
+        Target.from_entry(entry)
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.state is ConfigEntryState.LOADED
+    ]
+
+
+def pick_target(
+    hass: HomeAssistant,
+    *,
+    target: str | None = None,
+    device_id: str | None = None,
+) -> Target:
+    """Choose where to play.
+
+    Order: explicit target (entry id, name, entity id or notify service),
+    then the device the voice request came from, then the default target,
+    then the first configured target.
+    """
+    targets = all_targets(hass)
+    if not targets:
+        raise HomeAssistantError("No Amazon Music Voice target is configured")
+
+    if target:
+        wanted = target.strip().lower()
+        for item in targets:
+            keys = {
+                item.entry_id.lower(),
+                item.name.lower(),
+                (item.entity_id or "").lower(),
+                (item.notify_service or "").lower(),
+                f"notify.{item.notify_service}".lower(),
+            }
+            if wanted in keys:
+                return item
+        raise HomeAssistantError(f"Unknown Amazon Music Voice target: {target}")
+
+    if device_id:
+        for item in targets:
+            if item.device_id and item.device_id == device_id:
+                return item
+
+    for item in targets:
+        if item.default:
+            return item
+    return targets[0]
