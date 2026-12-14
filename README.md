@@ -26,6 +26,8 @@ iPhones can't start Amazon Music by search from Home Assistant, but from an iPho
 
 ## Installation
 
+Requires Home Assistant 2024.12 or newer.
+
 1. **HACS** → ⋮ → *Custom repositories* → add this repository as type *Integration*, then install **Amazon Music Voice**.
    (Or copy `custom_components/amazon_music_voice` into your `config/custom_components/`.)
 2. Restart Home Assistant.
