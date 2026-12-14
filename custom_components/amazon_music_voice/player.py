@@ -9,6 +9,8 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITY_ID, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.util import slugify
 
 from .const import (
     ALEXA_CONTENT_TYPE,
@@ -23,6 +25,22 @@ from .const import (
     CONF_NOTIFY_SERVICE,
     DOMAIN,
 )
+
+
+def notify_service_for_device(hass: HomeAssistant, device_id: str) -> tuple[str, str] | None:
+    """Return (notify service, name) for a Companion-app device."""
+    device = dr.async_get(hass).async_get(device_id)
+    if device is None:
+        return None
+    for entry_id in device.config_entries:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != "mobile_app":
+            continue
+        device_name = entry.data.get("device_name") or device.name or ""
+        name = device.name_by_user or device.name or device_name
+        return f"mobile_app_{slugify(device_name)}", name
+    return None
+
 
 # The Companion app parses intent_extras as "key:value,key2:value2",
 # so these characters would split the search text.
@@ -81,16 +99,22 @@ class Target:
             return
 
         if self.backend == BACKEND_ANDROID:
-            if not hass.services.has_service("notify", self.notify_service or ""):
+            service = self.notify_service or ""
+            # The phone's notify service is named after its device name, which
+            # can change (e.g. renamed in the Companion app); look it up fresh.
+            if self.device_id and (found := notify_service_for_device(hass, self.device_id)):
+                if hass.services.has_service("notify", found[0]):
+                    service = found[0]
+            if not hass.services.has_service("notify", service):
                 raise HomeAssistantError(
-                    f"Notify service notify.{self.notify_service} not found; "
+                    f"Notify service notify.{service} not found; "
                     "is the Companion app connected?"
                 )
             safe = _EXTRAS_UNSAFE.sub(" ", query)
             safe = _WHITESPACE.sub(" ", safe).strip()
             await hass.services.async_call(
                 "notify",
-                self.notify_service,
+                service,
                 {
                     "message": ANDROID_COMMAND,
                     "data": {

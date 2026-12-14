@@ -12,11 +12,9 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import CONF_ENTITY_ID, CONF_NAME
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
-from homeassistant.util import slugify
 
 from .const import (
     BACKEND_ALEXA,
@@ -27,21 +25,7 @@ from .const import (
     CONF_NOTIFY_SERVICE,
     DOMAIN,
 )
-
-
-def notify_service_for_device(hass: HomeAssistant, device_id: str) -> tuple[str, str] | None:
-    """Return (notify service, name) for a Companion-app device."""
-    device = dr.async_get(hass).async_get(device_id)
-    if device is None:
-        return None
-    for entry_id in device.config_entries:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != "mobile_app":
-            continue
-        device_name = entry.data.get("device_name") or device.name or ""
-        name = device.name_by_user or device.name or device_name
-        return f"mobile_app_{slugify(device_name)}", name
-    return None
+from .player import notify_service_for_device
 
 
 class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):

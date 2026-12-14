@@ -185,3 +185,23 @@ async def test_sentences_removed_with_last_target(hass: HomeAssistant, tmp_confi
     await hass.config_entries.async_remove(echo.entry_id)
     await hass.async_block_till_done()
     assert not en.exists()
+
+
+async def test_android_phone_renamed(hass: HomeAssistant) -> None:
+    """Phone renamed after setup -> its new notify service is used."""
+    from homeassistant.helpers import device_registry as dr
+
+    mobile = MockConfigEntry(domain="mobile_app", data={"device_name": "Pixel 8"})
+    mobile.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=mobile.entry_id, identifiers={("mobile_app", "abc")}, name="Pixel 8"
+    )
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, {**ANDROID, "device_id": device.id})
+
+    hass.config_entries.async_update_entry(mobile, data={"device_name": "Colins Phone"})
+    hass.services.async_remove("notify", "mobile_app_pixel_8")
+    new_calls = async_mock_service(hass, "notify", "mobile_app_colins_phone")
+
+    await hass.services.async_call(DOMAIN, "play", {"query": "Hello"}, blocking=True)
+    assert len(new_calls) == 1
