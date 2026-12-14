@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Amazon Music Voice",
+        "description": "Wo soll Amazon Music laufen, wenn du \"spiel <Lied>\" sagst?",
+        "menu_options": {
+          "android": "Android-Handy (Amazon-Music-App + HA Companion App)",
+          "alexa": "Echo / Alexa-Gerät (benötigt Alexa Media Player aus HACS)"
+        }
+      },
+      "android": {
+        "title": "Android-Handy",
+        "description": "Wähle das Handy mit der Home Assistant Companion App und der Amazon-Music-App. Gib der Companion App die Berechtigung \"Über anderen Apps einblenden\", damit sie Amazon Music starten kann.",
+        "data": {
+          "device_id": "Handy",
+          "name": "Name (optional)",
+          "default": "Als Standardziel verwenden"
+        }
+      },
+      "alexa": {
+        "title": "Echo / Alexa-Gerät",
+        "description": "Wähle einen Echo-Mediaplayer aus der Integration Alexa Media Player.",
+        "data": {
+          "entity_id": "Echo-Mediaplayer",
+          "name": "Name (optional)",
+          "default": "Als Standardziel verwenden"
+        }
+      }
+    },
+    "error": {
+      "not_mobile_app": "Dieses Gerät ist kein Home Assistant Companion App Gerät.",
+      "no_notify_service": "Der Benachrichtigungsdienst für dieses Handy wurde nicht gefunden. Öffne die Companion App einmal und versuche es erneut."
+    },
+    "abort": {
+      "already_configured": "Dieses Ziel ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "name": "Name",
+          "default": "Als Standardziel verwenden"
+        }
+      }
+    }
+  },
+  "services": {
+    "play": {
+      "name": "Auf Amazon Music abspielen",
+      "description": "Sucht in Amazon Music und spielt den besten Treffer.",
+      "fields": {
+        "query": {
+          "name": "Suche",
+          "description": "Lied, Künstler, Album oder Playlist."
+        },
+        "target": {
+          "name": "Ziel",
+          "description": "Name eines eingerichteten Ziels. Leer lassen für das Standardziel."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,162 @@
+"""Config flow: add an Echo (Alexa) or an Android phone as a target."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.const import CONF_ENTITY_ID, CONF_NAME
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import selector
+from homeassistant.util import slugify
+
+from .const import (
+    BACKEND_ALEXA,
+    BACKEND_ANDROID,
+    CONF_BACKEND,
+    CONF_DEFAULT,
+    CONF_DEVICE_ID,
+    CONF_NOTIFY_SERVICE,
+    DOMAIN,
+)
+
+
+def notify_service_for_device(hass: HomeAssistant, device_id: str) -> tuple[str, str] | None:
+    """Return (notify service, name) for a Companion-app device."""
+    device = dr.async_get(hass).async_get(device_id)
+    if device is None:
+        return None
+    for entry_id in device.config_entries:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != "mobile_app":
+            continue
+        device_name = entry.data.get("device_name") or device.name or ""
+        name = device.name_by_user or device.name or device_name
+        return f"mobile_app_{slugify(device_name)}", name
+    return None
+
+
+class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Handle a config flow."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose how to play Amazon Music."""
+        return self.async_show_menu(step_id="user", menu_options=[BACKEND_ANDROID, BACKEND_ALEXA])
+
+    async def async_step_alexa(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pick an Echo media player (from Alexa Media Player)."""
+        if user_input is not None:
+            entity_id = user_input[CONF_ENTITY_ID]
+            await self.async_set_unique_id(f"{BACKEND_ALEXA}_{entity_id}")
+            self._abort_if_unique_id_configured()
+            state = self.hass.states.get(entity_id)
+            name = user_input.get(CONF_NAME) or (state.name if state else entity_id)
+            device_id = None
+            if reg_entry := er.async_get(self.hass).async_get(entity_id):
+                device_id = reg_entry.device_id
+            return self.async_create_entry(
+                title=name,
+                data={
+                    CONF_BACKEND: BACKEND_ALEXA,
+                    CONF_ENTITY_ID: entity_id,
+                    CONF_NAME: name,
+                    CONF_DEVICE_ID: device_id,
+                    CONF_DEFAULT: user_input.get(CONF_DEFAULT, False),
+                },
+            )
+
+        has_alexa = any(
+            e.platform == "alexa_media"
+            for e in er.async_get(self.hass).entities.values()
+            if e.domain == "media_player"
+        )
+        selector_config: dict[str, Any] = {"domain": "media_player"}
+        if has_alexa:
+            selector_config["integration"] = "alexa_media"
+        entity_selector = selector.EntitySelector(
+            selector.EntitySelectorConfig(**selector_config)
+        )
+        return self.async_show_form(
+            step_id="alexa",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_ENTITY_ID): entity_selector,
+                    vol.Optional(CONF_NAME): str,
+                    vol.Optional(CONF_DEFAULT, default=False): bool,
+                }
+            ),
+        )
+
+    async def async_step_android(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pick an Android phone with the Companion app."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            device_id = user_input[CONF_DEVICE_ID]
+            found = notify_service_for_device(self.hass, device_id)
+            if found is None:
+                errors[CONF_DEVICE_ID] = "not_mobile_app"
+            elif not self.hass.services.has_service("notify", found[0]):
+                errors[CONF_DEVICE_ID] = "no_notify_service"
+            else:
+                service, device_name = found
+                await self.async_set_unique_id(f"{BACKEND_ANDROID}_{device_id}")
+                self._abort_if_unique_id_configured()
+                name = user_input.get(CONF_NAME) or device_name
+                return self.async_create_entry(
+                    title=name,
+                    data={
+                        CONF_BACKEND: BACKEND_ANDROID,
+                        CONF_DEVICE_ID: device_id,
+                        CONF_NOTIFY_SERVICE: service,
+                        CONF_NAME: name,
+                        CONF_DEFAULT: user_input.get(CONF_DEFAULT, False),
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="android",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DEVICE_ID): selector.DeviceSelector(
+                        selector.DeviceSelectorConfig(integration="mobile_app")
+                    ),
+                    vol.Optional(CONF_NAME): str,
+                    vol.Optional(CONF_DEFAULT, default=False): bool,
+                }
+            ),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow."""
+        return AmazonMusicVoiceOptionsFlow()
+
+
+class AmazonMusicVoiceOptionsFlow(OptionsFlow):
+    """Change name / default flag of a target."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_NAME, default=current.get(CONF_NAME, self.config_entry.title)): str,
+                    vol.Optional(CONF_DEFAULT, default=current.get(CONF_DEFAULT, False)): bool,
+                }
+            ),
+        )
