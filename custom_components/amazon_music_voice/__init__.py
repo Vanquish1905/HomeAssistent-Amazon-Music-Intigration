@@ -17,13 +17,18 @@ from homeassistant.helpers import intent
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    ATTR_COMMAND,
     ATTR_QUERY,
     ATTR_TARGET,
+    COMMANDS,
     DOMAIN,
+    INTENT_CONTROL,
     INTENT_PLAY,
     SENTENCE_FILE,
     SENTENCE_LANGUAGES,
+    SERVICE_CONTROL,
     SERVICE_PLAY,
+    SLOT_COMMAND,
     SLOT_QUERY,
 )
 from .player import clean_query, pick_target
@@ -37,6 +42,13 @@ MANAGED_MARKER = "# Managed by Amazon Music Voice"
 PLAY_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_QUERY): cv.string,
+        vol.Optional(ATTR_TARGET): cv.string,
+    }
+)
+
+CONTROL_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_COMMAND): vol.In(COMMANDS),
         vol.Optional(ATTR_TARGET): cv.string,
     }
 )
@@ -64,6 +76,38 @@ def strip_spoken_suffix(query: str) -> str:
     return _TRAILING.sub("", query.strip())
 
 
+# "play a lofi video on my PC" or "play X on YouTube" is not meant for Amazon
+# Music. These words hand the request back, so that with "Prefer handling
+# commands locally" the pipeline's AI agent (e.g. Ollama) gets it instead.
+_NOT_MUSIC = re.compile(
+    r"\b(?:youtube|videos?|netflix|twitch|pc|computer|laptop|screen|monitor|browser"
+    r"|rechner|bildschirm)\b",
+    re.IGNORECASE,
+)
+
+_NOT_MUSIC_RESPONSES = {
+    "en": "That doesn't sound like something for Amazon Music. "
+    "Say \"on Amazon Music\" at the end to play it there.",
+    "de": "Das klingt nicht nach etwas für Amazon Music. "
+    "Sag am Ende \"auf Amazon Music\", um es dort abzuspielen.",
+}
+
+
+_SAYS_AMAZON_MUSIC = re.compile(r"\bamazon[\s-]*music\b", re.IGNORECASE)
+
+
+def is_meant_for_something_else(raw_query: str, spoken_text: str | None = None) -> bool:
+    """True if "play <raw_query>" is meant for YouTube, the PC, etc.
+
+    Saying "Amazon Music" anywhere always means Amazon Music. The whole
+    sentence is checked, because a sentence like "play {query} on amazon
+    music" leaves that part out of the query.
+    """
+    if _SAYS_AMAZON_MUSIC.search(f"{spoken_text or ''} {raw_query}"):
+        return False
+    return bool(_NOT_MUSIC.search(raw_query))
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the service and the intent (once for all entries)."""
 
@@ -71,8 +115,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         target = pick_target(hass, target=call.data.get(ATTR_TARGET))
         await target.async_play(hass, call.data[ATTR_QUERY])
 
+    async def _handle_control(call: ServiceCall) -> None:
+        target = pick_target(hass, target=call.data.get(ATTR_TARGET))
+        await target.async_control(hass, call.data[ATTR_COMMAND])
+
     hass.services.async_register(DOMAIN, SERVICE_PLAY, _handle_play, schema=PLAY_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_CONTROL, _handle_control, schema=CONTROL_SCHEMA
+    )
     intent.async_register(hass, AmazonMusicPlayIntent())
+    intent.async_register(hass, AmazonMusicControlIntent())
     return True
 
 
@@ -166,8 +218,18 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
         hass = intent_obj.hass
         lang = (intent_obj.language or "en").split("-")[0]
         slots = self.async_validate_slots(intent_obj.slots)
+        raw_query = slots[SLOT_QUERY]["value"]
+        if is_meant_for_something_else(raw_query, getattr(intent_obj, "text_input", None)):
+            # NO_VALID_TARGETS lets a pipeline with "Prefer handling commands
+            # locally" pass the sentence on to its AI agent.
+            response = intent_obj.create_response()
+            response.async_set_error(
+                intent.IntentResponseErrorCode.NO_VALID_TARGETS,
+                _NOT_MUSIC_RESPONSES.get(lang, _NOT_MUSIC_RESPONSES["en"]),
+            )
+            return response
         try:
-            query = clean_query(strip_spoken_suffix(slots[SLOT_QUERY]["value"]))
+            query = clean_query(strip_spoken_suffix(raw_query))
             target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
             await target.async_play(hass, query)
         except HomeAssistantError as err:
@@ -186,3 +248,51 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
         response.async_set_speech(template.format(query=query, target=target.name))
         return response
 
+
+_CONTROL_RESPONSES = {
+    "en": {
+        "play": "Resuming the music on {target}",
+        "pause": "Pausing the music on {target}",
+        "next": "Next song on {target}",
+        "previous": "Previous song on {target}",
+    },
+    "de": {
+        "play": "Die Musik läuft weiter auf {target}",
+        "pause": "Ich pausiere die Musik auf {target}",
+        "next": "Nächstes Lied auf {target}",
+        "previous": "Vorheriges Lied auf {target}",
+    },
+}
+
+_CONTROL_ERRORS = {
+    "en": "Sorry, I couldn't control Amazon Music: {error}",
+    "de": "Ich konnte Amazon Music leider nicht steuern: {error}",
+}
+
+
+class AmazonMusicControlIntent(intent.IntentHandler):
+    """Handle "pause the music", "next song", ..."""
+
+    intent_type = INTENT_CONTROL
+    description = "Pauses, resumes or skips the music playing in Amazon Music"
+    slot_schema = {vol.Required(SLOT_COMMAND): vol.In(COMMANDS)}
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        hass = intent_obj.hass
+        lang = (intent_obj.language or "en").split("-")[0]
+        slots = self.async_validate_slots(intent_obj.slots)
+        command = slots[SLOT_COMMAND]["value"]
+        response = intent_obj.create_response()
+        try:
+            target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
+            await target.async_control(hass, command)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Amazon Music Voice: %s", err)
+            response.async_set_error(
+                intent.IntentResponseErrorCode.FAILED_TO_HANDLE,
+                _CONTROL_ERRORS.get(lang, _CONTROL_ERRORS["en"]).format(error=err),
+            )
+            return response
+        texts = _CONTROL_RESPONSES.get(lang, _CONTROL_RESPONSES["en"])
+        response.async_set_speech(texts[command].format(target=target.name))
+        return response

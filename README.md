@@ -49,8 +49,17 @@ If you edit these files, delete the first line (`# Managed by …`) so updates d
 | play *Thunderstruck* on Amazon Music | spiele *Thunderstruck* auf Amazon Music ab |
 | play songs by *Taylor Swift* | spiel Lieder von *Helene Fischer* |
 | play the playlist *Workout* | spiel die Playlist *Workout* |
+| pause the music / stop the music | pausiere die Musik / Musik stopp |
+| resume the music | Musik weiter |
+| next song / skip this song | nächstes Lied / überspringe das Lied |
+| previous song / go back a song | vorheriges Lied |
 
-Custom sentences take priority over Home Assistant's built-in "play …" sentence. All "play X" requests therefore go to Amazon Music.
+Custom sentences take priority over Home Assistant's built-in "play …" sentence, so "play X" requests go to Amazon Music,
+**except** when they mention YouTube, a video, Netflix, Twitch, the PC/computer/laptop, a screen/monitor or the browser
+(German: *Rechner*, *Bildschirm*). Those are handed back with "no valid targets". With an AI agent (e.g. Ollama) and
+**"Prefer handling commands locally"** turned on in the voice assistant, Home Assistant then gives the sentence to the AI,
+so "play a lofi video on my PC" can open YouTube while "play Bohemian Rhapsody" still plays on Amazon Music.
+Saying **"on Amazon Music"** always plays on Amazon Music (e.g. "play Video Killed the Radio Star on Amazon Music").
 
 ## Service (for automations, scripts and dashboard buttons)
 
@@ -60,6 +69,18 @@ data:
   query: "Bohemian Rhapsody"
   target: "Kitchen Echo"   # optional: target name, entity id or notify service
 ```
+
+Pause, resume and skip (also for dashboard buttons):
+
+```yaml
+action: amazon_music_voice.control
+data:
+  command: pause   # play (resume), pause, next, previous
+  target: "Pixel 8"   # optional
+```
+
+On Android this uses the Companion app's `command_media` for the Amazon Music app; on an Echo the matching
+`media_player` service.
 
 ## Limitations
 

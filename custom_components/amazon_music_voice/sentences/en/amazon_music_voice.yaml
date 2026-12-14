@@ -8,6 +8,25 @@ intents:
           - "(put on | start) {query} (on | from | with | in) amazon music"
           - "play {query}"
           - "play (the song | song | the album | album | the playlist | playlist | music by | songs by | something by | something from) {query}"
+  AmazonMusicControl:
+    data:
+      - sentences:
+          - "(pause | stop) [the] (music | song | amazon music)"
+        slots:
+          command: pause
+      - sentences:
+          - "(resume | continue | unpause) [the] (music | song | amazon music)"
+        slots:
+          command: play
+      - sentences:
+          - "(next | skip [this | the]) (song | track)"
+        slots:
+          command: next
+      - sentences:
+          - "(previous | last) (song | track)"
+          - "go back [one | a] (song | track)"
+        slots:
+          command: previous
 lists:
   query:
     wildcard: true

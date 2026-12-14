@@ -7,6 +7,27 @@ intents:
           - "(spiel | spiele) {query} (auf | von | mit | über | in) amazon music [ab]"
           - "(spiel | spiele) {query} [ab]"
           - "(spiel | spiele) (den song | das lied | das album | die playlist | musik von | lieder von | was von | etwas von | irgendwas von) {query} [ab]"
+  AmazonMusicControl:
+    data:
+      - sentences:
+          - "(pausiere | pausier | stoppe | stopp | stop | halte) [die] (musik | amazon music) [an]"
+          - "(musik | amazon music) (pausieren | stoppen | anhalten | stopp | aus)"
+        slots:
+          command: pause
+      - sentences:
+          - "(musik | amazon music) (weiter | fortsetzen | weiterspielen)"
+          - "(setze | setz) [die] (musik | amazon music) fort"
+        slots:
+          command: play
+      - sentences:
+          - "(nächstes | nächster) (lied | song | titel)"
+          - "(überspringe | überspring) [das | dieses] (lied | song)"
+        slots:
+          command: next
+      - sentences:
+          - "(vorheriges | vorheriger | letztes | letzter) (lied | song | titel)"
+        slots:
+          command: previous
 lists:
   query:
     wildcard: true

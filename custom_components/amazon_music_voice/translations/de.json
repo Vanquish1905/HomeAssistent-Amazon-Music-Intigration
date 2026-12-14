@@ -60,6 +60,20 @@
           "description": "Name eines eingerichteten Ziels. Leer lassen für das Standardziel."
         }
       }
+    },
+    "control": {
+      "name": "Amazon Music steuern",
+      "description": "Pausieren, fortsetzen, überspringen oder zurück auf einem Ziel.",
+      "fields": {
+        "command": {
+          "name": "Befehl",
+          "description": "play (fortsetzen), pause, next oder previous."
+        },
+        "target": {
+          "name": "Ziel",
+          "description": "Name eines eingerichteten Ziels. Leer lassen für das Standardziel."
+        }
+      }
     }
   }
 }

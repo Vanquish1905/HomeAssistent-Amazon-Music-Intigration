@@ -306,3 +306,120 @@ async def test_android_extras_always_text(hass: HomeAssistant, query) -> None:
     assert (name, kind) == ("query", "String.urlencoded")
     assert not any(c in value for c in ",:; ")
     assert unquote(value) == query
+
+
+async def test_android_control_service(hass: HomeAssistant) -> None:
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+
+    await hass.services.async_call(DOMAIN, "control", {"command": "pause"}, blocking=True)
+    assert calls[-1].data == {
+        "message": "command_media",
+        "data": {"media_command": "pause", "media_package_name": "com.amazon.mp3"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("command", "service"),
+    [
+        ("play", "media_play"),
+        ("pause", "media_pause"),
+        ("next", "media_next_track"),
+        ("previous", "media_previous_track"),
+    ],
+)
+async def test_alexa_control_service(hass: HomeAssistant, command, service) -> None:
+    calls = async_mock_service(hass, "media_player", service)
+    await _add(hass, ALEXA)
+
+    await hass.services.async_call(DOMAIN, "control", {"command": command}, blocking=True)
+    assert calls[-1].data == {"entity_id": "media_player.kitchen_echo"}
+
+
+async def test_control_unknown_command_rejected(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+    with pytest.raises(Exception):
+        await hass.services.async_call(DOMAIN, "control", {"command": "explode"}, blocking=True)
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "command"),
+    [
+        ("pause the music", "en", "pause"),
+        ("stop music", "en", "pause"),
+        ("resume the music", "en", "play"),
+        ("next song", "en", "next"),
+        ("skip this song", "en", "next"),
+        ("previous track", "en", "previous"),
+        ("pausiere die Musik", "de", "pause"),
+        ("Musik weiter", "de", "play"),
+        ("nächstes Lied", "de", "next"),
+        ("vorheriges Lied", "de", "previous"),
+    ],
+)
+async def test_voice_control(hass: HomeAssistant, text, language, command) -> None:
+    """ "pause the music" etc. reaches the phone as a media command."""
+    assert await async_setup_component(hass, "conversation", {})
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+
+    result = await _converse(hass, text, language)
+    assert result.response.response_type.value == "action_done", result.response.as_dict()
+    assert calls[-1].data["message"] == "command_media"
+    assert calls[-1].data["data"]["media_command"] == command
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        ("play a lofi hip hop video on my PC", "en"),
+        ("play Fireship on YouTube", "en"),
+        ("spiel ein Video auf dem Rechner", "de"),
+    ],
+)
+async def test_not_music_is_handed_back(hass: HomeAssistant, text, language) -> None:
+    """YouTube/PC requests are left for the AI agent, not played on Amazon Music.
+
+    NO_VALID_TARGETS is what lets a "prefer local" pipeline fall through.
+    """
+    assert await async_setup_component(hass, "conversation", {})
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+
+    result = await _converse(hass, text, language)
+    assert result.response.response_type.value == "error"
+    assert result.response.error_code.value == "no_valid_targets"
+    assert not calls
+
+
+async def test_on_amazon_music_always_plays(hass: HomeAssistant) -> None:
+    """Saying "on Amazon Music" wins even if the title has a video word."""
+    assert await async_setup_component(hass, "conversation", {})
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, ANDROID)
+
+    result = await _converse(hass, "play Video Killed the Radio Star on Amazon Music", "en")
+    assert result.response.response_type.value == "action_done", result.response.as_dict()
+    assert calls[-1].data["data"]["intent_extras"] == (
+        f"query:{quote('Video Killed the Radio Star', safe='')}:String.urlencoded"
+    )
+
+
+@pytest.mark.parametrize(
+    ("query", "spoken", "expected"),
+    [
+        ("a lofi hip hop video on my PC", "play a lofi hip hop video on my PC", True),
+        ("Fireship on YouTube", "play Fireship on YouTube", True),
+        ("ein Video auf dem Rechner", "spiel ein Video auf dem Rechner", True),
+        ("Bohemian Rhapsody", "play Bohemian Rhapsody", False),
+        ("Pictures of You", "play Pictures of You", False),
+        # The sentence "play {query} on amazon music" leaves the suffix out of the query.
+        ("Video Killed the Radio Star", "play Video Killed the Radio Star on Amazon Music", False),
+        ("Video Killed the Radio Star", None, True),
+    ],
+)
+def test_meant_for_something_else(query, spoken, expected) -> None:
+    from custom_components.amazon_music_voice import is_meant_for_something_else
+
+    assert is_meant_for_something_else(query, spoken) is expected

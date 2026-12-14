@@ -13,11 +13,29 @@ BACKEND_ANDROID = "android"
 
 ATTR_QUERY = "query"
 ATTR_TARGET = "target"
+ATTR_COMMAND = "command"
 
 SERVICE_PLAY = "play"
+SERVICE_CONTROL = "control"
 
 INTENT_PLAY = "AmazonMusicPlay"
+INTENT_CONTROL = "AmazonMusicControl"
 SLOT_QUERY = "query"
+SLOT_COMMAND = "command"
+
+# Playback controls: our command -> Companion app media_command / media_player service.
+COMMAND_PLAY = "play"
+COMMAND_PAUSE = "pause"
+COMMAND_NEXT = "next"
+COMMAND_PREVIOUS = "previous"
+COMMANDS = (COMMAND_PLAY, COMMAND_PAUSE, COMMAND_NEXT, COMMAND_PREVIOUS)
+ANDROID_MEDIA_COMMAND = "command_media"
+ALEXA_MEDIA_SERVICES = {
+    COMMAND_PLAY: "media_play",
+    COMMAND_PAUSE: "media_pause",
+    COMMAND_NEXT: "media_next_track",
+    COMMAND_PREVIOUS: "media_previous_track",
+}
 
 # Alexa Media Player content type for an Amazon Music search.
 ALEXA_CONTENT_TYPE = "AMAZON_MUSIC"

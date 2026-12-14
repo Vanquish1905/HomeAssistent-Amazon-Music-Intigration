@@ -22,9 +22,12 @@ from homeassistant.util import slugify
 
 from .const import (
     ALEXA_CONTENT_TYPE,
+    ALEXA_MEDIA_SERVICES,
     ANDROID_COMMAND,
     ANDROID_INTENT_ACTION,
+    ANDROID_MEDIA_COMMAND,
     ANDROID_PACKAGE,
+    COMMANDS,
     BACKEND_ALEXA,
     BACKEND_ANDROID,
     CONF_BACKEND,
@@ -90,28 +93,83 @@ class Target:
             default=bool(data.get(CONF_DEFAULT, False)),
         )
 
+    def _alexa_entity(self, hass: HomeAssistant) -> str:
+        """Return the Echo's current entity id, or raise if it can't play.
+
+        Calling a media_player service on a missing or unavailable entity
+        silently does nothing, and Assist would wrongly say "Playing ...".
+        """
+        entity_id = self.entity_id or ""
+        # The entity id can be renamed by the user; the registry id cannot.
+        if self.entity_uid:
+            entity_id = (
+                er.async_resolve_entity_id(er.async_get(hass), self.entity_uid)
+                or entity_id
+            )
+        state = hass.states.get(entity_id)
+        if state is None:
+            raise HomeAssistantError(
+                f"{entity_id} not found; is Alexa Media Player installed?"
+            )
+        if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            raise HomeAssistantError(
+                f"{state.name} is unavailable; check the Alexa Media Player login"
+            )
+        return entity_id
+
+    def _android_service(self, hass: HomeAssistant) -> str:
+        """Return the phone's current notify service, or raise if it's gone."""
+        service = self.notify_service or ""
+        # The phone's notify service is named after its device name, which
+        # can change (e.g. renamed in the Companion app); look it up fresh.
+        if self.device_id and (found := notify_service_for_device(hass, self.device_id)):
+            if hass.services.has_service("notify", found[0]):
+                service = found[0]
+        if not hass.services.has_service("notify", service):
+            raise HomeAssistantError(
+                f"Notify service notify.{service} not found; "
+                "is the Companion app connected?"
+            )
+        return service
+
+    async def async_control(self, hass: HomeAssistant, command: str) -> None:
+        """Pause, resume, skip or go back on this target."""
+        if command not in COMMANDS:
+            raise HomeAssistantError(f"Unknown command {command}")
+        if self.backend == BACKEND_ALEXA:
+            entity_id = self._alexa_entity(hass)
+            await hass.services.async_call(
+                "media_player",
+                ALEXA_MEDIA_SERVICES[command],
+                {ATTR_ENTITY_ID: entity_id},
+                blocking=True,
+            )
+            return
+
+        if self.backend == BACKEND_ANDROID:
+            service = self._android_service(hass)
+            # Companion app media_command names match our command names.
+            await hass.services.async_call(
+                "notify",
+                service,
+                {
+                    "message": ANDROID_MEDIA_COMMAND,
+                    "data": {
+                        "media_command": command,
+                        "media_package_name": ANDROID_PACKAGE,
+                    },
+                },
+                blocking=True,
+            )
+            return
+
+        raise HomeAssistantError(f"Unknown backend {self.backend}")
+
     async def async_play(self, hass: HomeAssistant, query: str) -> None:
         """Start playback of the search query."""
         query = clean_query(query)
         if self.backend == BACKEND_ALEXA:
-            # Calling play_media on a missing or unavailable entity silently
-            # does nothing, and Assist would wrongly say "Playing ...".
-            entity_id = self.entity_id or ""
-            # The entity id can be renamed by the user; the registry id cannot.
-            if self.entity_uid:
-                entity_id = (
-                    er.async_resolve_entity_id(er.async_get(hass), self.entity_uid)
-                    or entity_id
-                )
-            state = hass.states.get(entity_id)
-            if state is None:
-                raise HomeAssistantError(
-                    f"{entity_id} not found; is Alexa Media Player installed?"
-                )
-            if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                raise HomeAssistantError(
-                    f"{state.name} is unavailable; check the Alexa Media Player login"
-                )
+            entity_id = self._alexa_entity(hass)
             await hass.services.async_call(
                 "media_player",
                 "play_media",
@@ -125,17 +183,7 @@ class Target:
             return
 
         if self.backend == BACKEND_ANDROID:
-            service = self.notify_service or ""
-            # The phone's notify service is named after its device name, which
-            # can change (e.g. renamed in the Companion app); look it up fresh.
-            if self.device_id and (found := notify_service_for_device(hass, self.device_id)):
-                if hass.services.has_service("notify", found[0]):
-                    service = found[0]
-            if not hass.services.has_service("notify", service):
-                raise HomeAssistantError(
-                    f"Notify service notify.{service} not found; "
-                    "is the Companion app connected?"
-                )
+            service = self._android_service(hass)
             # The Companion app splits intent_extras on "," and ":" and turns
             # digit-only values ("1999") into ints and "true"/"false" into
             # booleans. URL-encode and force the String type, as documented.

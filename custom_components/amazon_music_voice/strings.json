@@ -60,6 +60,20 @@
           "description": "Name of a configured target. Leave empty for the default."
         }
       }
+    },
+    "control": {
+      "name": "Control Amazon Music",
+      "description": "Pause, resume, skip or go back on a target.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "play (resume), pause, next or previous."
+        },
+        "target": {
+          "name": "Target",
+          "description": "Name of a configured target. Leave empty for the default."
+        }
+      }
     }
   }
 }

@@ -10,3 +10,20 @@ play:
       example: "Pixel 8"
       selector:
         text:
+control:
+  fields:
+    command:
+      required: true
+      example: "pause"
+      selector:
+        select:
+          options:
+            - "play"
+            - "pause"
+            - "next"
+            - "previous"
+    target:
+      required: false
+      example: "Pixel 8"
+      selector:
+        text:
