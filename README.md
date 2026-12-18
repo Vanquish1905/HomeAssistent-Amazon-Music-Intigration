@@ -9,7 +9,7 @@ This integration therefore tells something that *can* play Amazon Music to do it
 
 | Target | What you need | How it works |
 |---|---|---|
-| **Android phone** (no Echo needed) | Amazon Music app + [HA Companion app](https://companion.home-assistant.io/) | Starts Amazon Music with Android's standard "play from search" intent (the same one Google Assistant uses). |
+| **Android phone** (no Echo needed) | Amazon Music app + [HA Companion app](https://companion.home-assistant.io/) + [Play Search Helper](android-helper/) | Plays through the small [Play Search Helper](android-helper/) app. Without it, only the search opens and you tap play. |
 | **Echo / Alexa device** | [Alexa Media Player](https://github.com/alandtse/alexa_media_player) (HACS) | Sends `play_media` of type `AMAZON_MUSIC` to the Echo, the same as "Alexa, play …". |
 
 iPhones can't start Amazon Music by search from Home Assistant, but from an iPhone you can still use the Echo target.
@@ -34,12 +34,26 @@ Requires Home Assistant 2024.12 or newer.
 3. *Settings → Devices & services → Add integration → Amazon Music Voice*. Then choose:
    * **Android phone:** pick your phone. On the phone, allow **"Display over other apps"** for the Home Assistant app
      (Android settings → Apps → Home Assistant → Display over other apps). Without this permission, Android blocks the app
-     from starting Amazon Music in the background.
+     from opening the search. Tick **"Play Search Helper app is installed"** once the helper is set up (see below).
    * **Echo:** pick the Echo media player (install and log in to Alexa Media Player first).
 4. Add more targets if you want. Tick **"Use as default target"** on the one that should play when no phone is speaking.
 
 On setup, the voice sentences are copied to `config/custom_sentences/en|de/amazon_music_voice.yaml` and Assist is reloaded.
 If you edit these files, delete the first line (`# Managed by …`) so updates don't overwrite your edits.
+
+## Play Search Helper (Android)
+
+Amazon Music opens but ignores searches and links that should start playback (tested with version 26.44.1). It does
+accept "play from search" when it is sent straight to its player. Android only allows that for an app with notification
+access, so `android-helper/` contains a tiny app that does just this. It has no internet permission and no code that
+reads notifications. Any app on the phone can ask it to start a song.
+
+1. Build it with `android-helper/build.sh` (needs a JDK, the Android build tools and `android.jar`) and install the APK
+   with `adb install`.
+2. Open it and allow notification access.
+3. Tick **"Play Search Helper app is installed"** in the options of the phone in Home Assistant.
+
+Home Assistant can't see whether the phone really started playing.
 
 ## What you can say
 
@@ -48,7 +62,7 @@ If you edit these files, delete the first line (`# Managed by …`) so updates d
 | play *Bohemian Rhapsody* | spiel / spiele *Atemlos* |
 | play *Thunderstruck* on Amazon Music | spiele *Thunderstruck* auf Amazon Music ab |
 | play songs by *Taylor Swift* | spiel Lieder von *Helene Fischer* |
-| play the playlist *Workout* | spiel die Playlist *Workout* |
+| play my playlist *Workout* (also your own playlists) | spiel meine Playlist *Workout* |
 | pause the music / stop the music | pausiere die Musik / Musik stopp |
 | resume the music | Musik weiter |
 | next song / skip this song | nächstes Lied / überspringe das Lied |
@@ -67,6 +81,7 @@ Saying **"on Amazon Music"** always plays on Amazon Music (e.g. "play Video Kill
 action: amazon_music_voice.play
 data:
   query: "Bohemian Rhapsody"
+  kind: song   # optional: song, artist or playlist (needed for your own playlists)
   target: "Kitchen Echo"   # optional: target name, entity id or notify service
 ```
 

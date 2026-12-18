@@ -15,7 +15,8 @@
         "data": {
           "device_id": "Handy",
           "name": "Name (optional)",
-          "default": "Als Standardziel verwenden"
+          "default": "Als Standardziel verwenden",
+          "helper": "App „Play Search Helper“ ist installiert (nötig, damit Lieder starten)"
         }
       },
       "alexa": {
@@ -41,7 +42,8 @@
       "init": {
         "data": {
           "name": "Name",
-          "default": "Als Standardziel verwenden"
+          "default": "Als Standardziel verwenden",
+          "helper": "App „Play Search Helper“ ist installiert (nötig, damit Lieder starten)"
         }
       }
     }
@@ -58,6 +60,10 @@
         "target": {
           "name": "Ziel",
           "description": "Name eines eingerichteten Ziels. Leer lassen für das Standardziel."
+        },
+        "kind": {
+          "name": "Art",
+          "description": "song, artist oder playlist. Eigene Playlists brauchen playlist."
         }
       }
     },

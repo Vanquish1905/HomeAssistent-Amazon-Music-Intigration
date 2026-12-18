@@ -15,7 +15,8 @@
         "data": {
           "device_id": "Phone",
           "name": "Name (optional)",
-          "default": "Use as default target"
+          "default": "Use as default target",
+          "helper": "Play Search Helper app is installed (needed to start songs)"
         }
       },
       "alexa": {
@@ -41,7 +42,8 @@
       "init": {
         "data": {
           "name": "Name",
-          "default": "Use as default target"
+          "default": "Use as default target",
+          "helper": "Play Search Helper app is installed (needed to start songs)"
         }
       }
     }
@@ -58,6 +60,10 @@
         "target": {
           "name": "Target",
           "description": "Name of a configured target. Leave empty for the default."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "song, artist or playlist. Your own playlists need playlist."
         }
       }
     },

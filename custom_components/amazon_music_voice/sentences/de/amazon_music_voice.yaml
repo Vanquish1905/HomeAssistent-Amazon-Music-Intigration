@@ -6,7 +6,16 @@ intents:
       - sentences:
           - "(spiel | spiele) {query} (auf | von | mit | über | in) amazon music [ab]"
           - "(spiel | spiele) {query} [ab]"
-          - "(spiel | spiele) (den song | das lied | das album | die playlist | musik von | lieder von | was von | etwas von | irgendwas von) {query} [ab]"
+          - "(spiel | spiele) (den song | das lied | das album) {query} [ab]"
+      - sentences:
+          - "(spiel | spiele) (musik von | lieder von | was von | etwas von | irgendwas von) {query} [ab]"
+        slots:
+          kind: artist
+      - sentences:
+          - "(spiel | spiele | starte) [meine | die] playlist {query} [ab]"
+          - "(spiel | spiele | starte) (meine | die) {query} playlist [ab]"
+        slots:
+          kind: playlist
   AmazonMusicControl:
     data:
       - sentences:

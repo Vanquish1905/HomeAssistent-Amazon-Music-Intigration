@@ -5,6 +5,15 @@ play:
       example: "Bohemian Rhapsody"
       selector:
         text:
+    kind:
+      required: false
+      example: "playlist"
+      selector:
+        select:
+          options:
+            - "song"
+            - "artist"
+            - "playlist"
     target:
       required: false
       example: "Pixel 8"

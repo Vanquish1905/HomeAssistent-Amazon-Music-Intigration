@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.homemusic.playsearch" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <!-- No INTERNET permission on purpose: this app cannot send anything anywhere. -->
+    <queries><package android:name="com.amazon.mp3" /></queries>
+    <application android:label="@string/app_name" android:icon="@android:drawable/ic_media_play"
+        android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Android only lets apps with notification access control another app's player. -->
+        <service android:name=".AccessService" android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".PlayReceiver" android:exported="true">
+            <intent-filter><action android:name="de.homemusic.playsearch.PLAY" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

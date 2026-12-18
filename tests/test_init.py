@@ -20,8 +20,20 @@ ANDROID = {
     "device_id": "phone-device-id",
     "notify_service": "mobile_app_pixel_8",
     "name": "Pixel 8",
+    "helper": True,
     "default": False,
 }
+
+
+def _extras(query: str, kind: str = "song") -> str:
+    text = quote(query, safe="")
+    name = {"song": "title"}.get(kind, kind)
+    focus = {"song": "audio"}.get(kind, kind)
+    return (
+        f"query:{text}:String.urlencoded,android.intent.extra.{name}:{text}:String.urlencoded,"
+        f"android.intent.extra.focus:vnd.android.cursor.item/{focus}"
+    )
+
 ALEXA = {
     "backend": "alexa",
     "entity_id": "media_player.kitchen_echo",
@@ -50,13 +62,33 @@ async def test_android_service(hass: HomeAssistant) -> None:
     )
     assert len(calls) == 1
     assert calls[0].data == {
-        "message": "command_activity",
+        "message": "command_broadcast_intent",
         "data": {
-            "intent_action": "android.media.action.MEDIA_PLAY_FROM_SEARCH",
-            "intent_package_name": "com.amazon.mp3",
-            "intent_extras": "query:Queen%2C%20Bohemian%3A%20Rhapsody:String.urlencoded",
+            "intent_action": "de.homemusic.playsearch.PLAY",
+            "intent_package_name": "de.homemusic.playsearch",
+            "intent_class_name": "de.homemusic.playsearch.PlayReceiver",
+            "intent_extras": _extras("Queen, Bohemian: Rhapsody"),
+            "ttl": 0,
+            "priority": "high",
         },
     }
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "speech"),
+    [("en", "play Queen", "I opened the search"), ("de", "spiel Queen", "Ich habe die Suche")],
+)
+async def test_android_without_helper_opens_search(hass, language, text, speech) -> None:
+    """Without the helper app Assist must not claim that music is playing."""
+    assert await async_setup_component(hass, "conversation", {})
+    hass.config.country = "DE"
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, {k: v for k, v in ANDROID.items() if k != "helper"})
+
+    result = await _converse(hass, text, language)
+    assert result.response.speech["plain"]["speech"].startswith(speech)
+    assert calls[-1].data["message"] == "command_activity"
+    assert calls[-1].data["data"]["intent_uri"] == "https://music.amazon.de/search/Queen"
 
 
 async def test_alexa_service_and_default(hass: HomeAssistant) -> None:
@@ -129,19 +161,31 @@ async def _converse(hass: HomeAssistant, text: str, language: str, device_id=Non
 
 
 @pytest.mark.parametrize(
-    ("text", "language", "expected"),
+    ("text", "language", "expected", "kind"),
     [
-        ("play Bohemian Rhapsody", "en", "Bohemian Rhapsody"),
-        ("Play Thunderstruck on Amazon Music", "en", "Thunderstruck"),
-        ("play songs by Taylor Swift", "en", "Taylor Swift"),
-        ("play something by Queen", "en", "Queen"),
-        ("play Some Nights", "en", "Some Nights"),
-        ("Spiel was von Rammstein", "de", "Rammstein"),
-        ("spiel Atemlos von Helene Fischer", "de", "Atemlos von Helene Fischer"),
-        ("Spiele Thunderstruck auf Amazon Music ab", "de", "Thunderstruck"),
+        ("play Bohemian Rhapsody", "en", "Bohemian Rhapsody", "song"),
+        ("Play Thunderstruck on Amazon Music", "en", "Thunderstruck", "song"),
+        ("play songs by Taylor Swift", "en", "Taylor Swift", "artist"),
+        ("play something by Queen", "en", "Queen", "artist"),
+        ("play Some Nights", "en", "Some Nights", "song"),
+        ("play my playlist random2", "en", "random2", "playlist"),
+        ("play playlist random2", "en", "random2", "playlist"),
+        ("play the playlist random2 on Amazon Music", "en", "random2", "playlist"),
+        ("play my random2 playlist", "en", "random2", "playlist"),
+        ("play my playlist random two", "en", "random 2", "playlist"),
+        ("play songs by Queen on Amazon Music", "en", "Queen", "artist"),
+        ("start my playlist deep house", "en", "deep house", "playlist"),
+        ("Spiel was von Rammstein", "de", "Rammstein", "artist"),
+        ("spiel Atemlos von Helene Fischer", "de", "Atemlos von Helene Fischer", "song"),
+        ("Spiele Thunderstruck auf Amazon Music ab", "de", "Thunderstruck", "song"),
+        ("spiel meine Playlist random2", "de", "random2", "playlist"),
+        ("spiele die Playlist random2 ab", "de", "random2", "playlist"),
+        ("spiel meine Playlist random zwei", "de", "random 2", "playlist"),
+        ("spiel meine Playlist random2 auf Amazon Music", "de", "random2", "playlist"),
+        ("spiel meine random2 Playlist", "de", "random2", "playlist"),
     ],
 )
-async def test_voice_command(hass: HomeAssistant, text, language, expected) -> None:
+async def test_voice_command(hass: HomeAssistant, text, language, expected, kind) -> None:
     """Full Assist pipeline: spoken text -> custom sentence -> intent -> phone."""
     assert await async_setup_component(hass, "conversation", {})
     calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
@@ -149,9 +193,7 @@ async def test_voice_command(hass: HomeAssistant, text, language, expected) -> N
 
     result = await _converse(hass, text, language)
     assert result.response.response_type.value == "action_done", result.response.as_dict()
-    assert calls[-1].data["data"]["intent_extras"] == (
-        f"query:{quote(expected, safe='')}:String.urlencoded"
-    )
+    assert calls[-1].data["data"]["intent_extras"] == _extras(expected, kind)
     assert expected in result.response.speech["plain"]["speech"]
 
 
@@ -302,7 +344,8 @@ async def test_android_extras_always_text(hass: HomeAssistant, query) -> None:
     await hass.services.async_call(DOMAIN, "play", {"query": query}, blocking=True)
 
     extras = calls[-1].data["data"]["intent_extras"]
-    name, value, kind = extras.split(":")
+    assert extras == _extras(query)
+    name, value, kind = extras.split(",")[0].split(":")
     assert (name, kind) == ("query", "String.urlencoded")
     assert not any(c in value for c in ",:; ")
     assert unquote(value) == query
@@ -401,9 +444,7 @@ async def test_on_amazon_music_always_plays(hass: HomeAssistant) -> None:
 
     result = await _converse(hass, "play Video Killed the Radio Star on Amazon Music", "en")
     assert result.response.response_type.value == "action_done", result.response.as_dict()
-    assert calls[-1].data["data"]["intent_extras"] == (
-        f"query:{quote('Video Killed the Radio Star', safe='')}:String.urlencoded"
-    )
+    assert calls[-1].data["data"]["intent_extras"] == _extras("Video Killed the Radio Star")
 
 
 @pytest.mark.parametrize(

@@ -18,17 +18,23 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     ATTR_COMMAND,
+    ATTR_KIND,
     ATTR_QUERY,
     ATTR_TARGET,
     COMMANDS,
     DOMAIN,
     INTENT_CONTROL,
     INTENT_PLAY,
+    KIND_ARTIST,
+    KIND_PLAYLIST,
+    KIND_SONG,
+    KINDS,
     SENTENCE_FILE,
     SENTENCE_LANGUAGES,
     SERVICE_CONTROL,
     SERVICE_PLAY,
     SLOT_COMMAND,
+    SLOT_KIND,
     SLOT_QUERY,
 )
 from .player import clean_query, pick_target
@@ -42,6 +48,7 @@ MANAGED_MARKER = "# Managed by Amazon Music Voice"
 PLAY_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_QUERY): cv.string,
+        vol.Optional(ATTR_KIND, default=KIND_SONG): vol.In(KINDS),
         vol.Optional(ATTR_TARGET): cv.string,
     }
 )
@@ -65,6 +72,12 @@ _RESPONSES = {
     "de": "Ich spiele {query} auf {target}",
 }
 
+# Android without the helper app: the search opens, but nothing plays yet.
+_OPENED_RESPONSES = {
+    "en": "I opened the search for {query} on {target}. Tap play to start it",
+    "de": "Ich habe die Suche nach {query} auf {target} geöffnet. Tippe auf Play",
+}
+
 _ERRORS = {
     "en": "Sorry, I couldn't play that on Amazon Music: {error}",
     "de": "Das konnte ich leider nicht auf Amazon Music abspielen: {error}",
@@ -74,6 +87,42 @@ _ERRORS = {
 def strip_spoken_suffix(query: str) -> str:
     """Remove "on Amazon Music" etc. that a wildcard may have captured."""
     return _TRAILING.sub("", query.strip())
+
+
+# A wildcard may also swallow the words that say what to play, e.g. in
+# "play the playlist random2 on Amazon Music".
+_PLAYLIST = re.compile(
+    r"^(?:(?:my|the|meine|die)\s+)?playlist\s+(.+)$"
+    r"|^(?:my|the|meine|die)\s+(.+?)\s+playlist$",
+    re.IGNORECASE,
+)
+_ARTIST = re.compile(
+    r"^(?:(?:music|songs|something) by|something from"
+    r"|(?:musik|lieder|was|etwas|irgendwas) von)\s+(.+)$",
+    re.IGNORECASE,
+)
+
+# Speech recognition may write the playlist "random2" as "random two".
+_NUMBER_WORDS = {
+    "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+    "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+    "eins": "1", "zwei": "2", "drei": "3", "vier": "4", "fünf": "5",
+    "sechs": "6", "sieben": "7", "acht": "8", "neun": "9", "zehn": "10",
+}
+
+
+def split_kind(query: str, kind: str = KIND_SONG) -> tuple[str, str]:
+    """Return (name, kind) for a spoken query."""
+    if kind == KIND_SONG:
+        if match := _PLAYLIST.match(query):
+            query, kind = match[1] or match[2], KIND_PLAYLIST
+        elif match := _ARTIST.match(query):
+            query, kind = match[1], KIND_ARTIST
+    if kind == KIND_PLAYLIST:
+        start, _, last = query.rpartition(" ")
+        if start and last.lower() in _NUMBER_WORDS:
+            query = f"{start} {_NUMBER_WORDS[last.lower()]}"
+    return query, kind
 
 
 # "play a lofi video on my PC" or "play X on YouTube" is not meant for Amazon
@@ -113,7 +162,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _handle_play(call: ServiceCall) -> None:
         target = pick_target(hass, target=call.data.get(ATTR_TARGET))
-        await target.async_play(hass, call.data[ATTR_QUERY])
+        await target.async_play(hass, call.data[ATTR_QUERY], call.data[ATTR_KIND])
 
     async def _handle_control(call: ServiceCall) -> None:
         target = pick_target(hass, target=call.data.get(ATTR_TARGET))
@@ -212,7 +261,10 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
 
     intent_type = INTENT_PLAY
     description = "Plays a song, artist, album or playlist from Amazon Music"
-    slot_schema = {vol.Required(SLOT_QUERY): cv.string}
+    slot_schema = {
+        vol.Required(SLOT_QUERY): cv.string,
+        vol.Optional(SLOT_KIND): vol.In(KINDS),
+    }
 
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
         hass = intent_obj.hass
@@ -231,7 +283,9 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
         try:
             query = clean_query(strip_spoken_suffix(raw_query))
             target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
-            await target.async_play(hass, query)
+            kind = slots.get(SLOT_KIND, {}).get("value", KIND_SONG)
+            query, kind = split_kind(query, kind)
+            await target.async_play(hass, query, kind)
         except HomeAssistantError as err:
             # Return an error response with our own speech; Assist would
             # otherwise only say "An unexpected error occurred".
@@ -244,7 +298,8 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
             return response
 
         response = intent_obj.create_response()
-        template = _RESPONSES.get(lang, _RESPONSES["en"])
+        texts = _RESPONSES if target.starts_playback else _OPENED_RESPONSES
+        template = texts.get(lang, texts["en"])
         response.async_set_speech(template.format(query=query, target=target.name))
         return response
 

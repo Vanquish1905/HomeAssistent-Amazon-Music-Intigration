@@ -23,10 +23,11 @@ from homeassistant.util import slugify
 from .const import (
     ALEXA_CONTENT_TYPE,
     ALEXA_MEDIA_SERVICES,
+    AMAZON_MUSIC_SITES,
     ANDROID_COMMAND,
-    ANDROID_INTENT_ACTION,
     ANDROID_MEDIA_COMMAND,
     ANDROID_PACKAGE,
+    ANDROID_VIEW_ACTION,
     COMMANDS,
     BACKEND_ALEXA,
     BACKEND_ANDROID,
@@ -34,8 +35,15 @@ from .const import (
     CONF_DEFAULT,
     CONF_DEVICE_ID,
     CONF_ENTITY_UID,
+    CONF_HELPER,
     CONF_NOTIFY_SERVICE,
     DOMAIN,
+    HELPER_ACTION,
+    HELPER_CLASS,
+    HELPER_COMMAND,
+    HELPER_PACKAGE,
+    HELPER_SEARCH,
+    KIND_SONG,
 )
 
 
@@ -77,6 +85,7 @@ class Target:
     notify_service: str | None = None
     device_id: str | None = None
     default: bool = False
+    helper: bool = False
 
     @classmethod
     def from_entry(cls, entry: ConfigEntry) -> Target:
@@ -91,7 +100,13 @@ class Target:
             notify_service=data.get(CONF_NOTIFY_SERVICE),
             device_id=data.get(CONF_DEVICE_ID),
             default=bool(data.get(CONF_DEFAULT, False)),
+            helper=bool(data.get(CONF_HELPER, False)),
         )
+
+    @property
+    def starts_playback(self) -> bool:
+        """False if async_play only opens the search on the phone."""
+        return self.backend != BACKEND_ANDROID or self.helper
 
     def _alexa_entity(self, hass: HomeAssistant) -> str:
         """Return the Echo's current entity id, or raise if it can't play.
@@ -165,7 +180,9 @@ class Target:
 
         raise HomeAssistantError(f"Unknown backend {self.backend}")
 
-    async def async_play(self, hass: HomeAssistant, query: str) -> None:
+    async def async_play(
+        self, hass: HomeAssistant, query: str, kind: str = KIND_SONG
+    ) -> None:
         """Start playback of the search query."""
         query = clean_query(query)
         if self.backend == BACKEND_ALEXA:
@@ -187,17 +204,35 @@ class Target:
             # The Companion app splits intent_extras on "," and ":" and turns
             # digit-only values ("1999") into ints and "true"/"false" into
             # booleans. URL-encode and force the String type, as documented.
-            extras = f"query:{quote(query, safe='')}:String.urlencoded"
+            text = quote(query, safe="")
+            if self.helper:
+                message = HELPER_COMMAND
+                focus, name_extra = HELPER_SEARCH[kind]
+                data = {
+                    "intent_action": HELPER_ACTION,
+                    "intent_package_name": HELPER_PACKAGE,
+                    "intent_class_name": HELPER_CLASS,
+                    "intent_extras": (
+                        f"query:{text}:String.urlencoded,"
+                        f"{name_extra}:{text}:String.urlencoded,"
+                        f"android.intent.extra.focus:{focus}"
+                    ),
+                }
+            else:
+                site = AMAZON_MUSIC_SITES.get(hass.config.country or "", "com")
+                message = ANDROID_COMMAND
+                data = {
+                    "intent_action": ANDROID_VIEW_ACTION,
+                    "intent_package_name": ANDROID_PACKAGE,
+                    "intent_uri": f"https://music.amazon.{site}/search/{text}",
+                }
             await hass.services.async_call(
                 "notify",
                 service,
                 {
-                    "message": ANDROID_COMMAND,
-                    "data": {
-                        "intent_action": ANDROID_INTENT_ACTION,
-                        "intent_package_name": ANDROID_PACKAGE,
-                        "intent_extras": extras,
-                    },
+                    "message": message,
+                    # Deliver at once, also while the phone is asleep.
+                    "data": {**data, "ttl": 0, "priority": "high"},
                 },
                 blocking=True,
             )

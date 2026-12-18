@@ -23,6 +23,7 @@ from .const import (
     CONF_DEFAULT,
     CONF_DEVICE_ID,
     CONF_ENTITY_UID,
+    CONF_HELPER,
     CONF_NOTIFY_SERVICE,
     DOMAIN,
 )
@@ -122,6 +123,7 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_DEVICE_ID: device_id,
                         CONF_NOTIFY_SERVICE: service,
                         CONF_NAME: name,
+                        CONF_HELPER: user_input.get(CONF_HELPER, False),
                         CONF_DEFAULT: user_input.get(CONF_DEFAULT, False),
                     },
                 )
@@ -134,6 +136,7 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
                         selector.DeviceSelectorConfig(integration="mobile_app")
                     ),
                     vol.Optional(CONF_NAME): str,
+                    vol.Optional(CONF_HELPER, default=False): bool,
                     vol.Optional(CONF_DEFAULT, default=False): bool,
                 }
             ),
@@ -160,12 +163,10 @@ class AmazonMusicVoiceOptionsFlow(OptionsFlow):
                     self.config_entry, title=user_input[CONF_NAME]
                 )
             return self.async_create_entry(data=user_input)
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_NAME, default=current.get(CONF_NAME, self.config_entry.title)): str,
-                    vol.Optional(CONF_DEFAULT, default=current.get(CONF_DEFAULT, False)): bool,
-                }
-            ),
-        )
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_NAME, default=current.get(CONF_NAME, self.config_entry.title)): str,
+            vol.Optional(CONF_DEFAULT, default=current.get(CONF_DEFAULT, False)): bool,
+        }
+        if current[CONF_BACKEND] == BACKEND_ANDROID:
+            fields[vol.Optional(CONF_HELPER, default=current.get(CONF_HELPER, False))] = bool
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
