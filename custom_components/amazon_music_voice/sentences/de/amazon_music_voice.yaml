@@ -43,6 +43,26 @@ intents:
           - "[ein (lied | song)] zurück"
         slots:
           command: previous
+      - sentences:
+          - "(pausiere | pausier | stoppe | stopp | stop) [die musik] (am | auf dem | auf meinem) (pc | computer | rechner)"
+        slots:
+          command: pause
+          where: pc
+      - sentences:
+          - "musik (am | auf dem | auf meinem) (pc | computer | rechner) weiter"
+        slots:
+          command: play
+          where: pc
+      - sentences:
+          - "(nächstes lied | nächster song | überspringen) (am | auf dem | auf meinem) (pc | computer | rechner)"
+        slots:
+          command: next
+          where: pc
+      - sentences:
+          - "(vorheriges lied | vorheriger song) (am | auf dem | auf meinem) (pc | computer | rechner)"
+        slots:
+          command: previous
+          where: pc
 lists:
   query:
     wildcard: true

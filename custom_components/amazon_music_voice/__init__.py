@@ -21,6 +21,7 @@ from .const import (
     ATTR_KIND,
     ATTR_QUERY,
     ATTR_TARGET,
+    BACKEND_PC,
     COMMANDS,
     DOMAIN,
     INTENT_CONTROL,
@@ -36,8 +37,10 @@ from .const import (
     SLOT_COMMAND,
     SLOT_KIND,
     SLOT_QUERY,
+    SLOT_WHERE,
+    WHERE_PC,
 )
-from .player import clean_query, pick_target
+from .player import Target, all_targets, clean_query, pick_target
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -125,6 +128,30 @@ def split_kind(query: str, kind: str = KIND_SONG) -> tuple[str, str]:
     return query, kind
 
 
+_ON_PC = re.compile(
+    r"\s+(?:(?:on|from|at)\s+(?:my\s+|the\s+)?(?:pc|computer)"
+    r"|(?:auf|an)\s+(?:meinem\s+|dem\s+)?(?:pc|computer|rechner)"
+    r"|am\s+(?:pc|computer|rechner))(?:\s+ab)?$",
+    re.IGNORECASE,
+)
+
+
+def split_pc(query: str) -> tuple[str, bool]:
+    """Split "Numb on my PC" into ("Numb", True).
+
+    "on Amazon Music" may come before or after it.
+    """
+    query = strip_spoken_suffix(query)
+    name = _ON_PC.sub("", query)
+    return strip_spoken_suffix(name), name != query
+
+
+def _last_target(hass: HomeAssistant) -> Target | None:
+    """The target that played last, so "pause" reaches the right device."""
+    entry_id = hass.data.get(f"{DOMAIN}_last_target")
+    return next((t for t in all_targets(hass) if t.entry_id == entry_id), None)
+
+
 # "play a lofi video on my PC" or "play X on YouTube" is not meant for Amazon
 # Music. These words hand the request back, so that with "Prefer handling
 # commands locally" the pipeline's AI agent (e.g. Ollama) gets it instead.
@@ -163,9 +190,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _handle_play(call: ServiceCall) -> None:
         target = pick_target(hass, target=call.data.get(ATTR_TARGET))
         await target.async_play(hass, call.data[ATTR_QUERY], call.data[ATTR_KIND])
+        hass.data[f"{DOMAIN}_last_target"] = target.entry_id
 
     async def _handle_control(call: ServiceCall) -> None:
-        target = pick_target(hass, target=call.data.get(ATTR_TARGET))
+        target = None if call.data.get(ATTR_TARGET) else _last_target(hass)
+        target = target or pick_target(hass, target=call.data.get(ATTR_TARGET))
         await target.async_control(hass, call.data[ATTR_COMMAND])
 
     hass.services.async_register(DOMAIN, SERVICE_PLAY, _handle_play, schema=PLAY_SCHEMA)
@@ -271,6 +300,11 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
         lang = (intent_obj.language or "en").split("-")[0]
         slots = self.async_validate_slots(intent_obj.slots)
         raw_query = slots[SLOT_QUERY]["value"]
+        # "on my PC" means Amazon Music on the PC, if a PC is set up here.
+        pc_query, on_pc = split_pc(raw_query)
+        on_pc = on_pc and any(t.backend == BACKEND_PC for t in all_targets(hass))
+        if on_pc:
+            raw_query = pc_query
         if is_meant_for_something_else(raw_query, getattr(intent_obj, "text_input", None)):
             # NO_VALID_TARGETS lets a pipeline with "Prefer handling commands
             # locally" pass the sentence on to its AI agent.
@@ -282,10 +316,15 @@ class AmazonMusicPlayIntent(intent.IntentHandler):
             return response
         try:
             query = clean_query(strip_spoken_suffix(raw_query))
-            target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
+            target = pick_target(
+                hass,
+                device_id=getattr(intent_obj, "device_id", None),
+                backend=BACKEND_PC if on_pc else None,
+            )
             kind = slots.get(SLOT_KIND, {}).get("value", KIND_SONG)
             query, kind = split_kind(query, kind)
             await target.async_play(hass, query, kind)
+            hass.data[f"{DOMAIN}_last_target"] = target.entry_id
         except HomeAssistantError as err:
             # Return an error response with our own speech; Assist would
             # otherwise only say "An unexpected error occurred".
@@ -330,7 +369,10 @@ class AmazonMusicControlIntent(intent.IntentHandler):
 
     intent_type = INTENT_CONTROL
     description = "Pauses, resumes or skips the music playing in Amazon Music"
-    slot_schema = {vol.Required(SLOT_COMMAND): vol.In(COMMANDS)}
+    slot_schema = {
+        vol.Required(SLOT_COMMAND): vol.In(COMMANDS),
+        vol.Optional(SLOT_WHERE): WHERE_PC,
+    }
 
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
         hass = intent_obj.hass
@@ -339,7 +381,12 @@ class AmazonMusicControlIntent(intent.IntentHandler):
         command = slots[SLOT_COMMAND]["value"]
         response = intent_obj.create_response()
         try:
-            target = pick_target(hass, device_id=getattr(intent_obj, "device_id", None))
+            if SLOT_WHERE in slots:
+                target = pick_target(hass, backend=BACKEND_PC)
+            else:
+                target = _last_target(hass) or pick_target(
+                    hass, device_id=getattr(intent_obj, "device_id", None)
+                )
             await target.async_control(hass, command)
         except HomeAssistantError as err:
             _LOGGER.warning("Amazon Music Voice: %s", err)

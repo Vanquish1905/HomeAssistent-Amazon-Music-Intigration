@@ -11,23 +11,33 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import CONF_ENTITY_ID, CONF_NAME
+from homeassistant.const import (
+    CONF_ENTITY_ID,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PASSWORD,
+    CONF_PORT,
+)
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .const import (
     BACKEND_ALEXA,
     BACKEND_ANDROID,
+    BACKEND_PC,
     CONF_BACKEND,
     CONF_DEFAULT,
     CONF_DEVICE_ID,
     CONF_ENTITY_UID,
     CONF_HELPER,
     CONF_NOTIFY_SERVICE,
+    DEFAULT_PC_PORT,
     DOMAIN,
 )
-from .player import notify_service_for_device
+from .player import async_call_pc, notify_service_for_device
 
 
 def clear_other_defaults(hass: HomeAssistant, keep_entry_id: str | None) -> None:
@@ -48,7 +58,7 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose how to play Amazon Music."""
-        return self.async_show_menu(step_id="user", menu_options=[BACKEND_ANDROID, BACKEND_ALEXA])
+        return self.async_show_menu(step_id="user", menu_options=[BACKEND_ANDROID, BACKEND_PC, BACKEND_ALEXA])
 
     async def async_step_alexa(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Pick an Echo media player (from Alexa Media Player)."""
@@ -137,6 +147,52 @@ class AmazonMusicVoiceConfigFlow(ConfigFlow, domain=DOMAIN):
                     ),
                     vol.Optional(CONF_NAME): str,
                     vol.Optional(CONF_HELPER, default=False): bool,
+                    vol.Optional(CONF_DEFAULT, default=False): bool,
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_pc(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Connect to the Jarvis program on a Windows PC."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            port = user_input[CONF_PORT]
+            password = user_input[CONF_PASSWORD].strip()
+            await self.async_set_unique_id(f"{BACKEND_PC}_{host}")
+            self._abort_if_unique_id_configured()
+            try:
+                await async_call_pc(self.hass, host, port, password, {"action": "ping"})
+            except HomeAssistantError as err:
+                errors["base"] = "wrong_password" if "password" in str(err) else "cannot_connect"
+            else:
+                name = user_input.get(CONF_NAME) or "PC"
+                if user_input.get(CONF_DEFAULT):
+                    clear_other_defaults(self.hass, None)
+                return self.async_create_entry(
+                    title=name,
+                    data={
+                        CONF_BACKEND: BACKEND_PC,
+                        CONF_HOST: host,
+                        CONF_PORT: port,
+                        CONF_PASSWORD: password,
+                        CONF_NAME: name,
+                        CONF_DEFAULT: user_input.get(CONF_DEFAULT, False),
+                    },
+                )
+
+        given = user_input or {}
+        return self.async_show_form(
+            step_id="pc",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=given.get(CONF_HOST, vol.UNDEFINED)): str,
+                    vol.Required(CONF_PASSWORD): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                    vol.Required(CONF_PORT, default=given.get(CONF_PORT, DEFAULT_PC_PORT)): cv.port,
+                    vol.Optional(CONF_NAME): str,
                     vol.Optional(CONF_DEFAULT, default=False): bool,
                 }
             ),

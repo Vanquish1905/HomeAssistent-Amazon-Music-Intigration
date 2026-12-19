@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from urllib.parse import quote
 
+from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     CONF_ENTITY_ID,
+    CONF_HOST,
     CONF_NAME,
+    CONF_PASSWORD,
+    CONF_PORT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
@@ -18,6 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
 from .const import (
@@ -31,12 +37,14 @@ from .const import (
     COMMANDS,
     BACKEND_ALEXA,
     BACKEND_ANDROID,
+    BACKEND_PC,
     CONF_BACKEND,
     CONF_DEFAULT,
     CONF_DEVICE_ID,
     CONF_ENTITY_UID,
     CONF_HELPER,
     CONF_NOTIFY_SERVICE,
+    DEFAULT_PC_PORT,
     DOMAIN,
     HELPER_ACTION,
     HELPER_CLASS,
@@ -45,6 +53,7 @@ from .const import (
     HELPER_PACKAGE,
     HELPER_SEARCH,
     KIND_SONG,
+    PC_TIMEOUT,
 )
 
 
@@ -61,6 +70,29 @@ def notify_service_for_device(hass: HomeAssistant, device_id: str) -> tuple[str,
         name = device.name_by_user or device.name or device_name
         return f"mobile_app_{slugify(device_name)}", name
     return None
+
+
+async def async_call_pc(
+    hass: HomeAssistant, host: str, port: int, password: str, data: dict[str, str]
+) -> str:
+    """Send one action to the Jarvis program on the PC and return its answer."""
+    try:
+        async with asyncio.timeout(PC_TIMEOUT):
+            async with async_get_clientsession(hass).post(
+                f"http://{host}:{port}/action",
+                json=data,
+                headers={"Authorization": f"Bearer {password}"},
+            ) as response:
+                if response.status == 401:
+                    raise HomeAssistantError("the password for the PC is wrong")
+                text = str((await response.json()).get("text", ""))
+                if response.status != 200:
+                    raise HomeAssistantError(text or "the PC reported an error")
+                return text
+    except (ClientError, TimeoutError, ValueError) as err:
+        raise HomeAssistantError(
+            "the PC doesn't answer; is it on and the Jarvis program running?"
+        ) from err
 
 
 _WHITESPACE = re.compile(r"\s+")
@@ -87,6 +119,9 @@ class Target:
     device_id: str | None = None
     default: bool = False
     helper: bool = False
+    host: str | None = None
+    port: int = DEFAULT_PC_PORT
+    password: str = ""
 
     @classmethod
     def from_entry(cls, entry: ConfigEntry) -> Target:
@@ -102,6 +137,9 @@ class Target:
             device_id=data.get(CONF_DEVICE_ID),
             default=bool(data.get(CONF_DEFAULT, False)),
             helper=bool(data.get(CONF_HELPER, False)),
+            host=data.get(CONF_HOST),
+            port=int(data.get(CONF_PORT, DEFAULT_PC_PORT)),
+            password=data.get(CONF_PASSWORD, ""),
         )
 
     @property
@@ -152,6 +190,12 @@ class Target:
         """Pause, resume, skip or go back on this target."""
         if command not in COMMANDS:
             raise HomeAssistantError(f"Unknown command {command}")
+        if self.backend == BACKEND_PC:
+            await async_call_pc(
+                hass, self.host or "", self.port, self.password,
+                {"action": "music_control", "arg": command},
+            )
+            return
         if self.backend == BACKEND_ALEXA:
             entity_id = self._alexa_entity(hass)
             await hass.services.async_call(
@@ -207,6 +251,12 @@ class Target:
     ) -> None:
         """Start playback of the search query."""
         query = clean_query(query)
+        if self.backend == BACKEND_PC:
+            await async_call_pc(
+                hass, self.host or "", self.port, self.password,
+                {"action": "music_play", "arg": query, "kind": kind},
+            )
+            return
         if self.backend == BACKEND_ALEXA:
             entity_id = self._alexa_entity(hass)
             await hass.services.async_call(
@@ -277,6 +327,7 @@ def pick_target(
     *,
     target: str | None = None,
     device_id: str | None = None,
+    backend: str | None = None,
 ) -> Target:
     """Choose where to play.
 
@@ -301,6 +352,12 @@ def pick_target(
             if wanted in keys:
                 return item
         raise HomeAssistantError(f"Unknown Amazon Music Voice target: {target}")
+
+    if backend:
+        for item in targets:
+            if item.backend == backend:
+                return item
+        raise HomeAssistantError(f"No {backend} target is configured")
 
     if device_id:
         for item in targets:

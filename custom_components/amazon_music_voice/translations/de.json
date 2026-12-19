@@ -6,7 +6,8 @@
         "description": "Wo soll Amazon Music laufen, wenn du \"spiel <Lied>\" sagst?",
         "menu_options": {
           "android": "Android-Handy (Amazon-Music-App + HA Companion App)",
-          "alexa": "Echo / Alexa-Gerät (benötigt Alexa Media Player aus HACS)"
+          "alexa": "Echo / Alexa-Gerät (benötigt Alexa Media Player aus HACS)",
+          "pc": "Windows-PC (Amazon-Music-App + Jarvis-Programm)"
         }
       },
       "android": {
@@ -27,11 +28,24 @@
           "name": "Name (optional)",
           "default": "Als Standardziel verwenden"
         }
+      },
+      "pc": {
+        "title": "Windows-PC",
+        "description": "Das Passwort steht auf dem PC in der Datei password.txt im Ordner des Jarvis-Programms.",
+        "data": {
+          "host": "IP-Adresse des PCs",
+          "password": "Passwort",
+          "port": "Port",
+          "name": "Name (optional)",
+          "default": "Als Standardziel verwenden"
+        }
       }
     },
     "error": {
       "not_mobile_app": "Dieses Gerät ist kein Home Assistant Companion App Gerät.",
-      "no_notify_service": "Der Benachrichtigungsdienst für dieses Handy wurde nicht gefunden. Öffne die Companion App einmal und versuche es erneut."
+      "no_notify_service": "Der Benachrichtigungsdienst für dieses Handy wurde nicht gefunden. Öffne die Companion App einmal und versuche es erneut.",
+      "cannot_connect": "Der PC antwortet nicht. Ist er an und läuft das Jarvis-Programm?",
+      "wrong_password": "Das Passwort ist falsch."
     },
     "abort": {
       "already_configured": "Dieses Ziel ist bereits eingerichtet."

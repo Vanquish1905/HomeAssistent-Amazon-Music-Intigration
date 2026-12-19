@@ -10,6 +10,7 @@ This integration therefore tells something that *can* play Amazon Music to do it
 | Target | What you need | How it works |
 |---|---|---|
 | **Android phone** (no Echo needed) | Amazon Music app + [HA Companion app](https://companion.home-assistant.io/) + [Play Search Helper](android-helper/) | Plays through the small [Play Search Helper](android-helper/) app. Without it, only the search opens and you tap play. |
+| **Windows PC** | Amazon Music app from the Microsoft Store + a small program on the PC (see below) | Say "play … on my PC". The program controls the Amazon Music app. |
 | **Echo / Alexa device** | [Alexa Media Player](https://github.com/alandtse/alexa_media_player) (HACS) | Sends `play_media` of type `AMAZON_MUSIC` to the Echo, the same as "Alexa, play …". |
 
 iPhones can't start Amazon Music by search from Home Assistant, but from an iPhone you can still use the Echo target.
@@ -57,6 +58,16 @@ Home Assistant can't see whether the phone really started playing.
 
 Pause and skip go through the helper too (helper 1.1 or newer). Without the helper, the Home Assistant app does it and
 needs **notification access** itself (Android settings → Apps → Special access → Notification access).
+
+## Windows PC
+
+Home Assistant sends `POST http://<pc>:8765/action` with `Authorization: Bearer <password>` and one of these bodies:
+`{"action": "ping"}`, `{"action": "music_play", "arg": "<search>", "kind": "song|artist|playlist"}` or
+`{"action": "music_control", "arg": "play|pause|next|previous"}`. The program on the PC answers `{"text": "…"}`, with
+status 200 if it worked. It isn't part of this repository.
+
+The phone or Echo stays the default; only "… on my PC" / "… auf meinem PC" / "… am PC" plays there. "Pause" and "next
+song" reach the device that played last.
 
 ## What you can say
 

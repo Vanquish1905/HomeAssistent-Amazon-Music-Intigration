@@ -7,8 +7,8 @@
   "dependencies": ["conversation", "intent"],
   "documentation": "https://github.com/Vanquish1905/HomeAssistent-Amazon-Music-Intigration",
   "integration_type": "service",
-  "iot_class": "cloud_push",
+  "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/Vanquish1905/HomeAssistent-Amazon-Music-Intigration/issues",
   "requirements": [],
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

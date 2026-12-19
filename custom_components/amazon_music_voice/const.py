@@ -11,6 +11,10 @@ CONF_NOTIFY_SERVICE = "notify_service"
 
 BACKEND_ALEXA = "alexa"
 BACKEND_ANDROID = "android"
+BACKEND_PC = "pc"
+
+DEFAULT_PC_PORT = 8765
+PC_TIMEOUT = 60  # starting the Amazon Music app takes a while
 
 ATTR_QUERY = "query"
 ATTR_KIND = "kind"
@@ -32,6 +36,8 @@ KIND_PLAYLIST = "playlist"
 KINDS = (KIND_SONG, KIND_ARTIST, KIND_PLAYLIST)
 
 SLOT_COMMAND = "command"
+SLOT_WHERE = "where"
+WHERE_PC = "pc"
 
 # Playback controls: our command -> Companion app media_command / media_player service.
 COMMAND_PLAY = "play"
