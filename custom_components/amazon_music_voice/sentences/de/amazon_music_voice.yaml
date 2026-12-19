@@ -20,21 +20,27 @@ intents:
     data:
       - sentences:
           - "(pausiere | pausier | stoppe | stopp | stop | halte) [die] (musik | amazon music) [an]"
+          - "(pausieren | pausiere)"
           - "(musik | amazon music) (pausieren | stoppen | anhalten | stopp | aus)"
         slots:
           command: pause
       - sentences:
           - "(musik | amazon music) (weiter | fortsetzen | weiterspielen)"
+          - "(spiel | spiele) [die musik] weiter"
           - "(setze | setz) [die] (musik | amazon music) fort"
         slots:
           command: play
       - sentences:
           - "(nächstes | nächster) (lied | song | titel)"
+          - "(spiel | spiele) (das | den) (nächste | nächsten) (lied | song | titel) [ab]"
+          - "(überspringen | überspringe | überspring)"
           - "(überspringe | überspring) [das | dieses] (lied | song)"
         slots:
           command: next
       - sentences:
           - "(vorheriges | vorheriger | letztes | letzter) (lied | song | titel)"
+          - "(spiel | spiele) (das | den) (vorherige | vorherigen | letzte | letzten) (lied | song | titel) [ab]"
+          - "[ein (lied | song)] zurück"
         slots:
           command: previous
 lists:

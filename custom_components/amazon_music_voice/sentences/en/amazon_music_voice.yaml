@@ -21,6 +21,7 @@ intents:
     data:
       - sentences:
           - "(pause | stop) [the] (music | song | amazon music)"
+          - "pause [it | this | that]"
         slots:
           command: pause
       - sentences:
@@ -29,11 +30,15 @@ intents:
           command: play
       - sentences:
           - "(next | skip [this | the]) (song | track)"
+          - "(next | skip) [it | this | that | one | this one]"
+          - "(play | skip to) [the] next (song | track | one)"
         slots:
           command: next
       - sentences:
           - "(previous | last) (song | track)"
           - "go back [one | a] (song | track)"
+          - "(go back | previous)"
+          - "(play | go [back] to) [the] (previous | last) (song | track | one)"
         slots:
           command: previous
 lists:

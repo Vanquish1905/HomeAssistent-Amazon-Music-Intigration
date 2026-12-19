@@ -55,6 +55,9 @@ reads notifications. Any app on the phone can ask it to start a song.
 
 Home Assistant can't see whether the phone really started playing.
 
+Pause and skip use the Home Assistant app itself, so that app needs **notification access** too (Android settings →
+Apps → Special access → Notification access). Without it these commands do nothing.
+
 ## What you can say
 
 | English | Deutsch |
