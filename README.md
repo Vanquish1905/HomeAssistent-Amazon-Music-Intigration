@@ -55,8 +55,8 @@ reads notifications. Any app on the phone can ask it to start a song.
 
 Home Assistant can't see whether the phone really started playing.
 
-Pause and skip use the Home Assistant app itself, so that app needs **notification access** too (Android settings →
-Apps → Special access → Notification access). Without it these commands do nothing.
+Pause and skip go through the helper too (helper 1.1 or newer). Without the helper, the Home Assistant app does it and
+needs **notification access** itself (Android settings → Apps → Special access → Notification access).
 
 ## What you can say
 
@@ -97,7 +97,7 @@ data:
   target: "Pixel 8"   # optional
 ```
 
-On Android this uses the Companion app's `command_media` for the Amazon Music app; on an Echo the matching
+On Android this uses the helper app, or the Companion app's `command_media` without it; on an Echo the matching
 `media_player` service.
 
 ## Limitations

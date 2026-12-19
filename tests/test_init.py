@@ -4,6 +4,7 @@ from urllib.parse import quote, unquote
 
 import pytest
 from homeassistant.components import conversation
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
@@ -262,7 +263,6 @@ async def test_android_phone_renamed(hass: HomeAssistant) -> None:
 
 async def test_parallel_setup_installs_once(hass: HomeAssistant, tmp_config_dir) -> None:
     """Targets set up at the same time (HA startup) must not race on the files."""
-    import asyncio
     import threading
     import time
     from unittest.mock import patch
@@ -294,10 +294,10 @@ async def test_parallel_setup_installs_once(hass: HomeAssistant, tmp_config_dir)
         entry.add_to_hass(hass)
         entries.append(entry)
     with patch.object(amv, "install_sentences", slow_install):
-        await asyncio.gather(
-            *(hass.config_entries.async_setup(e.entry_id) for e in entries)
-        )
+        # Like at startup: setting up the integration sets up all its entries.
+        assert await async_setup_component(hass, DOMAIN, {})
         await hass.async_block_till_done()
+    assert all(entry.state is ConfigEntryState.LOADED for entry in entries)
     assert not overlap
 
 
@@ -351,14 +351,37 @@ async def test_android_extras_always_text(hass: HomeAssistant, query) -> None:
     assert unquote(value) == query
 
 
-async def test_android_control_service(hass: HomeAssistant) -> None:
+async def test_android_control_with_helper(hass: HomeAssistant) -> None:
     calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
     await _add(hass, ANDROID)
+
+    await hass.services.async_call(DOMAIN, "control", {"command": "next"}, blocking=True)
+    assert calls[-1].data == {
+        "message": "command_broadcast_intent",
+        "data": {
+            "intent_action": "de.homemusic.playsearch.CONTROL",
+            "intent_package_name": "de.homemusic.playsearch",
+            "intent_class_name": "de.homemusic.playsearch.PlayReceiver",
+            "intent_extras": "command:next",
+            "ttl": 0,
+            "priority": "high",
+        },
+    }
+
+
+async def test_android_control_service(hass: HomeAssistant) -> None:
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
+    await _add(hass, {**ANDROID, "helper": False})
 
     await hass.services.async_call(DOMAIN, "control", {"command": "pause"}, blocking=True)
     assert calls[-1].data == {
         "message": "command_media",
-        "data": {"media_command": "pause", "media_package_name": "com.amazon.mp3"},
+        "data": {
+            "media_command": "pause",
+            "media_package_name": "com.amazon.mp3",
+            "ttl": 0,
+            "priority": "high",
+        },
     }
 
 
@@ -418,15 +441,15 @@ async def test_control_unknown_command_rejected(hass: HomeAssistant) -> None:
     ],
 )
 async def test_voice_control(hass: HomeAssistant, text, language, command) -> None:
-    """ "pause the music" etc. reaches the phone as a media command."""
+    """ "pause the music" etc. reaches the helper app on the phone."""
     assert await async_setup_component(hass, "conversation", {})
     calls = async_mock_service(hass, "notify", "mobile_app_pixel_8")
     await _add(hass, ANDROID)
 
     result = await _converse(hass, text, language)
     assert result.response.response_type.value == "action_done", result.response.as_dict()
-    assert calls[-1].data["message"] == "command_media"
-    assert calls[-1].data["data"]["media_command"] == command
+    assert calls[-1].data["message"] == "command_broadcast_intent"
+    assert calls[-1].data["data"]["intent_extras"] == f"command:{command}"
 
 
 @pytest.mark.parametrize(

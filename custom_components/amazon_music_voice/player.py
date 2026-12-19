@@ -41,6 +41,7 @@ from .const import (
     HELPER_ACTION,
     HELPER_CLASS,
     HELPER_COMMAND,
+    HELPER_CONTROL_ACTION,
     HELPER_PACKAGE,
     HELPER_SEARCH,
     KIND_SONG,
@@ -163,7 +164,26 @@ class Target:
 
         if self.backend == BACKEND_ANDROID:
             service = self._android_service(hass)
+            if self.helper:
+                await hass.services.async_call(
+                    "notify",
+                    service,
+                    {
+                        "message": HELPER_COMMAND,
+                        "data": {
+                            "intent_action": HELPER_CONTROL_ACTION,
+                            "intent_package_name": HELPER_PACKAGE,
+                            "intent_class_name": HELPER_CLASS,
+                            "intent_extras": f"command:{command}",
+                            "ttl": 0,
+                            "priority": "high",
+                        },
+                    },
+                    blocking=True,
+                )
+                return
             # Companion app media_command names match our command names.
+            # This needs notification access for the Companion app.
             await hass.services.async_call(
                 "notify",
                 service,
@@ -172,6 +192,8 @@ class Target:
                     "data": {
                         "media_command": command,
                         "media_package_name": ANDROID_PACKAGE,
+                        "ttl": 0,
+                        "priority": "high",
                     },
                 },
                 blocking=True,

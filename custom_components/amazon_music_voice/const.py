@@ -59,6 +59,7 @@ HELPER_COMMAND = "command_broadcast_intent"
 HELPER_PACKAGE = "de.homemusic.playsearch"
 HELPER_CLASS = "de.homemusic.playsearch.PlayReceiver"
 HELPER_ACTION = "de.homemusic.playsearch.PLAY"
+HELPER_CONTROL_ACTION = "de.homemusic.playsearch.CONTROL"
 # kind -> (Android search focus, extra that holds the name)
 HELPER_SEARCH = {
     KIND_SONG: ("vnd.android.cursor.item/audio", "android.intent.extra.title"),
